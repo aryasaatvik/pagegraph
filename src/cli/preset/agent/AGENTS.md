@@ -15,6 +15,8 @@ When a result says it was truncated, read its named JSON file with `read_file`; 
 
 Improve workflows have no file-writing tools. Their action turn submits `edits`, each with a path,
 `oldText` copied exactly from the current file, `newText`, a reason, and evidence, plus `reviewItems`
-for changes a human must make. PageGraph applies edits only in write mode. There is no shell tool.
+for changes a human must make. PageGraph automatically applies edits only in write mode. Dry runs
+record proposed edits in `edits.json` and `review.md`; a human can apply the recorded edits later
+with `pagegraph apply`. There is no shell tool.
 
 Configure `workflows.agent.presetDirectory: ".pagegraph/agent"` in `pagegraph.config.ts`.

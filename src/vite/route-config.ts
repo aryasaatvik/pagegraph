@@ -30,12 +30,13 @@ import type { Plugin } from "vite";
  *
  * **Why we run our own Generator.** The parse must come from
  * `@tanstack/router-generator` itself — a second, hand-rolled scanner would
- * drift from TanStack's group/param/layout conventions. But routing our plugin
- * through TanStack Start does not work: `start-plugin-core` builds its own
- * generator-plugin array and drops `router.plugins` on the floor
- * (tanstack/router#7768 — `plugins` is not public API there), and even when
- * forced through, the router unplugin wraps `generator.run()` in
- * `catch (e) { console.error(e) }`, so a plugin can never fail a build.
+ * drift from TanStack's group/param/layout conventions. But registering our
+ * plugin through TanStack Start's `router.plugins` would not work: the router
+ * unplugin wraps `generator.run()` in `catch (e) { console.error(e) }`, so a
+ * plugin can never fail a build. Start does pass `router.plugins` through
+ * (tanstack/router#7768), but its maintainers call `plugins` non-public API, and
+ * the same parse also runs where no Start generator exists (the CLI and
+ * `evaluateAppGraph`, through `scanRoutes`).
  *
  * So we instantiate `Generator` ourselves — `config.plugins` is natively
  * honored on our own instance, and because we own the `.run()` call site a

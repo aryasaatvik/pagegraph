@@ -529,6 +529,9 @@ function Home() {
             <a href="/llms.txt">
               /llms.txt<span>Docs index for agents</span>
             </a>
+            <a href="/llms-full.txt">
+              /llms-full.txt<span>Full docs in one file</span>
+            </a>
             <a href="/index.md">
               /index.md<span>This page in Markdown</span>
             </a>

@@ -96,6 +96,25 @@ function authored(children: ReactNode, onNumber?: () => void): Authored {
   return { tree: mergeText<MessageNode>(read(children)), ...slots };
 }
 
+const isPagePath = (href: string | undefined): href is string =>
+  href !== undefined && href.startsWith("/") && !href.startsWith("//");
+
+/** Untranslated copy, with its links still pointing at translated pages. */
+function localizeLinks(children: ReactNode, path: (path: string) => string): ReactNode {
+  // Spread, so authored siblings need no keys.
+  if (Array.isArray(children))
+    return createElement(Fragment, null, ...children.map((child) => localizeLinks(child, path)));
+  if (!isValidElement<Props>(children)) return children;
+  const { type, props } = children;
+  if (type !== Fragment && typeof type !== "string") return children;
+  const nested = props.children === undefined ? [] : [localizeLinks(props.children, path)];
+  return cloneElement(
+    children,
+    isPagePath(props.href) ? { href: path(props.href) } : {},
+    ...nested,
+  );
+}
+
 const isBlank = (tree: ReadonlyArray<MessageNode>): boolean =>
   tree.every((node) => typeof node === "string" && node.trim() === "");
 
@@ -152,7 +171,7 @@ export function translationRuntime({
       const { href } = element.props;
       return cloneElement(
         element,
-        href?.startsWith("/") && !href.startsWith("//") ? { href: path(href) } : {},
+        isPagePath(href) ? { href: path(href) } : {},
         ...(node.children.length === 0 ? [] : rebuild(node.children, slots)),
       );
     });
@@ -169,7 +188,7 @@ export function translationRuntime({
         return children;
       }
       const translation = isBlank(message.tree) ? undefined : lookup(message.tree);
-      if (translation === undefined) return children;
+      if (translation === undefined) return localizeLinks(children, path);
       return createElement(Fragment, null, ...rebuild(parseMessage(translation), message));
     },
     template,

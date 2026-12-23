@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { formatMessage } from "../../src/languages/format";
 import { messageId, templateTree, translationProblem } from "../../src/languages/message";
@@ -104,6 +104,16 @@ describe("rendering a translation", () => {
     expect(spanish(left(1), translation)).toBe("1 icono");
     expect(spanish(left(2), translation)).toBe("2 iconos");
     expect(spanish(left(1_000_000), translation)).toBe("1.000.000 de iconos");
+  });
+
+  it("keeps links in the language when a message has no translation", () => {
+    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(spanish(rich)).toBe(
+      'Read <a href="/es/terms" class="link">our <em>terms</em></a>, Ada.<br/>From $9.00.',
+    );
+    expect(spanish(<a href="//cdn.example/terms">Terms</a>)).toContain('"//cdn.example/terms"');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("shows English without a translation, and never renders translated HTML", () => {

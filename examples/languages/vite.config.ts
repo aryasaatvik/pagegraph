@@ -7,7 +7,7 @@ const graph = pagegraph({
   origin: "https://example.com",
   languages: {
     default: "en",
-    es: { status: "draft", pages: ["/pricing", "/features"] },
+    es: { status: "live", pages: ["/pricing", "/features"] },
   },
 });
 

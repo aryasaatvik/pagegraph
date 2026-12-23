@@ -409,7 +409,7 @@ experimental: {
 },
 ```
 
-Wrap your Start handler in the server entry:
+Wrap your Start handler with `withMarkdown` in your server entry.
 
 ```ts
 // src/server.ts
@@ -420,7 +420,7 @@ import { withMarkdown } from "pagegraph/tanstack-start/markdown";
 export default withMarkdown(handler, { assets: env.ASSETS });
 ```
 
-To pass Start request options, call `fetch` on the result: `server.fetch(request, { context })`.
+Pass Start request options to the wrapped handler with `server.fetch(request, { context })`.
 
 Only dev and the prerender Worker capture documents. `GET` and `HEAD` on
 `/__pagegraph/markdown.json` capture all rendered pages. `/pricing.md` and `/pricing.document.json`
@@ -433,7 +433,11 @@ capture response. Stale valid documents at their derived paths are pruned; unrel
 preserved. Ignore the private generated documents and heads in Git. Claims replay is reserved for
 a separate integration.
 
-`withMarkdown` also returns the twin at `/pricing` when a client asks for Markdown. Cloudflare serves a prerendered page before your Worker runs, so list the pages that have twins in `run_worker_first`. Other files still skip the Worker:
+An agent can request the Markdown twin at `/pricing` by sending `Accept: text/markdown`.
+
+On Cloudflare, list pages with twins in `assets.run_worker_first`. Otherwise, Cloudflare serves
+the prerendered HTML before your Worker can check `Accept`. Files outside these paths still
+skip the Worker.
 
 ```ts
 assets: {
@@ -443,7 +447,7 @@ assets: {
 },
 ```
 
-On other hosts, pass any `{ fetch(request) }` that serves the client build and returns 404 for a missing file.
+On other hosts, set `assets` to a `{ fetch(request) }` object that serves the client build and returns 404 for missing files.
 
 Both formats send `Vary: Accept`. See [Publish Markdown
 twins](https://pagegraph.arya.sh/docs/guides/markdown-twins) for what each request returns.
@@ -463,8 +467,8 @@ export const Route = createFileRoute("/llms.txt")({
 and explicitly grouped pages, using graph titles and descriptions and `markdown.origin`. A build that
 is not indexable links to the host that asked instead, or root-relative when called without one.
 
-`llmsFullTxt` serves the full text of every page llms.txt lists, in the same order. It needs
-`withMarkdown` in the server entry:
+Use `llmsFullTxt` to serve full page text in the order pages appear in `llms.txt`.
+It requires `withMarkdown` in your server entry.
 
 ```ts
 import { createFileRoute } from "@tanstack/react-router";
@@ -475,9 +479,11 @@ export const Route = createFileRoute("/llms-full.txt")({
 });
 ```
 
-Add `{ path: "/llms-full.txt" }` to Start's `pages` to build the file once. Otherwise every request
-reads every twin. The file includes up to 5 MB of page text and links the remaining pages. Set
-`maxBytes` to change the limit.
+Add `{ path: "/llms-full.txt" }` to Start's `pages` to build the file once. Otherwise, each
+request reads the twins again.
+
+By default, the file includes up to 5 MB of page text and links to the remaining pages.
+Set `maxBytes` to change the limit.
 
 ## What runs where
 

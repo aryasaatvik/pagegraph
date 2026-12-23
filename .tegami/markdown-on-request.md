@@ -4,10 +4,17 @@ packages:
     type: minor
 ---
 
-### Serve Markdown at a page's own URL
+### Breaking change — replace `markdownRequest` with `withMarkdown`
 
-`withMarkdown` returns a page's Markdown twin when a client prefers `text/markdown`. Browsers
-still get HTML. It works with captured twins and with `markdown: "source"` pages.
+In your server entry, replace `(await markdownRequest(request, options)) ?? handler.fetch(request, options)`
+with `withMarkdown(handler).fetch(request, options)`. If you serve `.md` URLs yourself, move that
+code into the `fetch` method you pass to `withMarkdown`.
+
+### Serve Markdown at the page URL
+
+Wrap your Start handler with `withMarkdown` to serve a page's twin when the client prefers
+`text/markdown`. Browsers still get HTML. This works for both captured twins and
+`markdown: "source"` pages.
 
 ```ts
 // src/server.ts
@@ -21,19 +28,15 @@ export default withMarkdown(handler, { assets: env.ASSETS });
 On Cloudflare, list the pages that have twins in `assets.run_worker_first`, for example
 `["/", "/pricing"]`. Without it, Cloudflare serves the prerendered HTML before your Worker runs.
 
-### Breaking change — `withMarkdown` replaces `markdownRequest`
+### Link to Markdown twins from HTML
 
-Replace `(await markdownRequest(request, options)) ?? handler.fetch(request, options)` with
-`withMarkdown(handler).fetch(request, options)`. If your server entry answers `.md` URLs itself,
-move that code into the `fetch` you pass to `withMarkdown`.
-
-### Advertise Markdown twins
-
-Heads from `createSeo` now include `<link rel="alternate" type="text/markdown">` on routes that
-declare `staticData.markdown`. Update any test that expects only a canonical link.
+On routes that declare `staticData.markdown`, `createSeo` now adds
+`<link rel="alternate" type="text/markdown">` to the page head. Update any tests that expect
+only a canonical link.
 
 ### Serve llms-full.txt
 
-`llmsFullTxt()` from `pagegraph/tanstack-start/server` serves the full text of every page
-llms.txt lists. Past 5 MB it links the remaining pages. Set `maxBytes` to change the limit, and
-prerender the route so each request doesn't read every twin.
+Use `llmsFullTxt()` from `pagegraph/tanstack-start/server` to include the full text of pages
+listed in llms.txt. By default, it includes up to 5 MB of page text and links to the remaining
+pages. Set `maxBytes` to change the limit. Prerender the route to avoid reading twins on every
+request.

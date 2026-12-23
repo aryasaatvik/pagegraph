@@ -116,6 +116,37 @@ describe("evaluateAppGraph", () => {
     ]);
   });
 
+  it.each(["build", "serve"] as const)(
+    "loads a route that imports stylesheets and assets on a %s evaluation",
+    async (command) => {
+      await withFixtureCopy(
+        (root) => {
+          writeFileSync(join(root, "src/styles.css"), "body { color: red; }\n");
+          writeFileSync(join(root, "src/card.module.css"), ".card { color: blue; }\n");
+          writeFileSync(join(root, "src/mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+          const route = join(root, "src/routes/__root.tsx");
+          writeFileSync(
+            route,
+            `import stylesheet from "../styles.css?url";
+import inlined from "../styles.css?inline";
+import card from "../card.module.css";
+import "../styles.css";
+import mark from "../mark.svg";
+import source from "../mark.svg?raw";
+import script from "../seo.ts?url";
+if ([stylesheet, inlined, card.card, mark, source, script].some((value) => typeof value !== "string"))
+  throw new Error("an asset import did not resolve");
+${readFileSync(route, "utf8")}`,
+          );
+        },
+        async (root) => {
+          const loaded = await tanstackStartGraph({ root, command })();
+          expect(loaded.graph.nodes.has("/terms")).toBe(true);
+        },
+      );
+    },
+  );
+
   it("names a route that cannot evaluate and how to exclude it", async () => {
     await withFixtureCopy(
       (root) => {
@@ -196,7 +227,10 @@ describe("pagegraph() in dev", async () => {
 
   it("serves the graph to the server runtime through the virtual module", async () => {
     const runtime = await ssr.runner.import("/src/server-entry.ts");
-    const sitemap = await (runtime["sitemapXml"] as () => Response)().text();
+    const request = new Request("http://localhost:5173/sitemap.xml");
+    const sitemap = await (runtime["sitemapXml"] as (context: { request: Request }) => Response)({
+      request,
+    }).text();
     expect(sitemap.match(/<loc>/g)).toHaveLength(6);
     // Collection order is preserved after the route entries.
     expect(sitemap.indexOf("/blog/second")).toBeLessThan(sitemap.indexOf("/blog/first"));

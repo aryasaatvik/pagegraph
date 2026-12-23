@@ -4,8 +4,11 @@ import path from "node:path";
 
 import { cliRuntimes, root, runSuccessfully, serveAuditFixture, testedVersions } from "./consumer";
 
-/** The Start app a reader already has when they open the quick start. */
+/** A new Start app without route groups, images or SEO: what a reader has at the first step. */
 const existingApp = path.join(root, "tests/fixtures/quick-start-app");
+/** The blog a reader has when they follow the optional content step. */
+const existingBlog = path.join(root, "tests/fixtures/quick-start-blog");
+const collectionsFile = "src/lib/collections.ts";
 const existingDependencies = [
   "@tanstack/react-router",
   "@tanstack/react-start",
@@ -90,27 +93,54 @@ export const checkQuickStart = async (tarball: string, directory: string): Promi
     "src/routes/sitemap[.]xml.ts",
     robots.replaceAll("robotsTxt", "sitemapXml").replaceAll("/robots.txt", "/sitemap.xml"),
   );
-  for (const [file, code] of files) {
+  const write = async (file: string, code: string) => {
     const destination = path.join(directory, file);
-    // eslint-disable-next-line no-await-in-loop -- Files may share parent directories.
     await mkdir(path.dirname(destination), { recursive: true });
-    // eslint-disable-next-line no-await-in-loop
     await writeFile(destination, code);
-  }
+  };
+  const collections = files.get(collectionsFile);
+  if (collections === undefined)
+    throw new Error(`The quick start no longer has ${collectionsFile}`);
+  files.delete(collectionsFile);
+  await Promise.all([...files].map(([file, code]) => write(file, code)));
 
-  const env = { ...process.env, NODE_ENV: "production", DEPLOY_ENV: "production" };
+  // A reader has no DEPLOY_ENV set, so the first pass checks the site as a preview.
+  const { DEPLOY_ENV: _, ...reader } = process.env;
+  const production = { ...process.env, NODE_ENV: "production", DEPLOY_ENV: "production" };
   const bin = (name: string) => path.join(directory, "node_modules/.bin", name);
-  await runSuccessfully([bin("vite"), "build"], directory, { env });
-  await runSuccessfully([bin("tsc"), "--noEmit"], directory, { env });
   const cli = path.join(directory, "node_modules/pagegraph/dist/cli.js");
-  for (const runtime of cliRuntimes) {
-    const check = JSON.parse(
-      // eslint-disable-next-line no-await-in-loop -- Concurrent graph loads would share Vite's cache.
-      await runSuccessfully([runtime, cli, "check", "--json"], directory, { env }),
-    ) as { readonly ok: boolean };
-    if (!check.ok)
-      throw new Error(`pagegraph check on ${runtime} did not pass in the quick start app`);
-  }
+  /** Build, type-check and check the app, which must report only the images it does not have. */
+  const verify = async (env: NodeJS.ProcessEnv, withoutImage: ReadonlyArray<string>) => {
+    await runSuccessfully([bin("vite"), "build"], directory, { env });
+    await runSuccessfully([bin("tsc"), "--noEmit"], directory, { env });
+    for (const runtime of cliRuntimes) {
+      const check = JSON.parse(
+        // eslint-disable-next-line no-await-in-loop -- Concurrent graph loads would share Vite's cache.
+        await runSuccessfully([runtime, cli, "check", "--json"], directory, { env }),
+      ) as {
+        readonly ok: boolean;
+        readonly violations: ReadonlyArray<{ readonly rule: string; readonly path?: string }>;
+      };
+      const found = check.violations.map(({ rule, path: page }) => `${rule} ${page}`).toSorted();
+      const expected = withoutImage.map((page) => `missing-og-image ${page}`);
+      if (!check.ok || found.join() !== expected.join())
+        throw new Error(
+          `pagegraph check on ${runtime} did not pass as the quick start says: ${found.join(", ")}`,
+        );
+    }
+  };
+  await verify(reader, ["/pricing"]);
+
+  const vite = files.get("vite.config.ts") ?? "";
+  const withCollections = vite.replace(
+    "pagegraph({",
+    `pagegraph({\n      collections: "${collectionsFile}",`,
+  );
+  if (withCollections === vite) throw new Error("The quick start no longer registers pagegraph()");
+  await cp(existingBlog, directory, { recursive: true });
+  await write("vite.config.ts", withCollections);
+  await write(collectionsFile, collections);
+  await verify(production, ["/blog/hello-world", "/pricing"]);
 
   const served = await runSuccessfully(
     [
@@ -125,7 +155,7 @@ export const checkQuickStart = async (tarball: string, directory: string): Promi
       process.exit(0);`,
     ],
     directory,
-    { env },
+    { env: production },
   );
   for (const expected of [
     "Sitemap: https://example.com/sitemap.xml",

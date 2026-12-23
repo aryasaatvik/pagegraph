@@ -12,9 +12,9 @@ test("the README quick start names every file the clean-install check writes", a
   expect(documentedInstall(readme)).toEqual(["pagegraph"]);
   expect([...quickStartFiles(readme).keys()].toSorted()).toEqual([
     "pagegraph.config.ts",
+    "src/lib/collections.ts",
     "src/lib/seo.ts",
-    "src/lib/seo/collections.ts",
-    "src/routes/(marketing)/pricing.tsx",
+    "src/routes/pricing.tsx",
     "src/routes/robots[.]txt.ts",
     "vite.config.ts",
   ]);

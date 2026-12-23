@@ -16,6 +16,7 @@ Before editing, read the app's `package.json`, `src/routes/`, `src/routeTree.gen
 ```ts
 // src/lib/seo.ts
 import { createSeo } from "pagegraph/react";
+import type {} from "pagegraph"; // makes the module below known to TypeScript
 import type { FileRouteTypes } from "../routeTree.gen";
 
 declare module "pagegraph" {
@@ -31,7 +32,6 @@ const site = createSeo({
     name: "Example",
     logo: "/logo.png",
     publisherLogo: "/publisher.png",
-    defaultImage: "/og.png",
     defaultAuthor: { name: "Example Team" },
   },
   organization: {
@@ -76,7 +76,7 @@ export const Route = createFileRoute("/(marketing)/pricing")({
 ```
 
 - Policy fields: `kind`, `crumb`, `sitemap` (or `false`), `robots`, `related`, `link`, `redirectTo`, `modifiedAt`, `titleTemplate`.
-- `head` is the full `title` and `description`, plus optional `faqs`, `article`, `service`, `itemList`, `jsonLd`, `ogTitle`, `canonicalPath`, and `breadcrumbs`. The title, description, and FAQs land in `staticData.seo.head`, which the graph, `pageHeads`, and `check` read — the page and the graph cannot disagree.
+- `head` is the full `title` and `description`, plus optional `image`, `faqs`, `article` (`type: "BlogPosting"` for a blog), `service`, `itemList`, `jsonLd`, `ogTitle`, `canonicalPath`, and `breadcrumbs`. The title, description, and FAQs land in `staticData.seo.head`, which the graph, `pageHeads`, and `check` read — the page and the graph cannot disagree.
 - Write `staticData` as an object literal and `head: seo.head`: the coverage gate reads both keys statically, and a helper call or an arrow typed with `AnyRouteMatch` in route options would make TanStack infer `any` search and loader types for the route tree.
 - `link` is how other pages render a card for this route. Add it to every route that appears in someone's `related`.
 - Declare `related` only for links the page actually renders in its body.
@@ -103,9 +103,9 @@ export const Route = createFileRoute("/(marketing)/blog/$slug")({
 **4. List content pages as collections.** A param route such as `/blog/$slug` never enters the sitemap itself; its pages come from a collections module. `contentCollection` accepts any pages with a `url` (Fumadocs `loader().getPages()` directly) and turns each entry's `related` into edges. Instances inherit the param route's `kind`, `sitemap`, and `titleTemplate`.
 
 ```ts
-// src/lib/seo/collections.ts
+// src/lib/collections.ts
 import { contentCollection } from "pagegraph";
-import { blogSource } from "../blog-source";
+import { blogSource } from "./blog-source";
 
 export const collections = () => [
   contentCollection({
@@ -138,7 +138,7 @@ export default defineConfig({
       origin: "https://example.com",
       indexable: process.env.DEPLOY_ENV === "production",
       robots: { contentSignal: "search=yes, ai-input=yes, ai-train=yes" },
-      collections: "src/lib/seo/collections.ts",
+      collections: "src/lib/collections.ts",
       routeConfig: {
         outputPath: fileURLToPath(new URL("./src/lib/route-config.ts", import.meta.url)),
         publicGroups: ["(marketing)"],
@@ -151,8 +151,8 @@ export default defineConfig({
 ```
 
 - The graph evaluates every route file that declares `staticData` in a Node environment named `pagegraph`, never `routeTree.gen.ts`. A route that imports a server-runtime-only module (`cloudflare:workers`) fails with its file name; if it is an app surface rather than a public page, add it to `exclude` (route-file globs relative to `src/routes`).
-- `routeConfig` is the coverage gate: dev and `vite build` fail when a page leaf in an enforced group has neither `staticData` nor `head`. Its `robotsExclusions` join `robots.disallow`.
-- `indexable: false` (previews, local) serves a disallow-all robots.txt with no Sitemap line. For an origin known only at runtime, call `robotsTxt({ origin })`, `sitemapXml({ origin })` or `llmsTxt({ origin })`.
+- `routeConfig` is the coverage gate: dev and `vite build` fail when a page in an enforced group has neither `staticData` nor `head`. A site without route groups needs only `routeConfig: { enforceCoverageIn: "all" }`, which covers every page not in `exclude`. Its `robotsExclusions` join `robots.disallow`.
+- `indexable: false` (previews, local) serves a disallow-all robots.txt with no Sitemap line. When that host sends its own `noindex`, `robots: { crawlWhenNotIndexable: true }` lets crawlers read it. For an origin known only at runtime, call `robotsTxt({ origin })`, `sitemapXml({ origin })` or `llmsTxt({ origin })`.
 
 **6. Serve robots.txt and sitemap.xml.** They are routes, because their output depends on the deployment.
 
@@ -178,14 +178,16 @@ export default defineSeoConfig({
 });
 ```
 
+A sitemap page without a social image fails `check` by default. Declare `head.image` or an `ogImage` resolver; while a site has no images, set `ogImage: { severity: "editorial" }` here to warn instead.
+
 `tanstackStartGraph` returns the graph and site identity from the Vite plugin. It uses the built site by default; pass `command: "serve"` with `mode: "development"` to inspect a dev host. Keep origin, indexability, and robots settings in `pagegraph()`. Optional CLI fields: `coverage` (`[{ path, minInbound }]`, contextual-link minimums enforced by `check`), `content`, `freshness`, and `workflows`. Build-time head consumers use `loadPageHeads(tanstackStartGraph({ root }), { exclude })` from `pagegraph/config`.
 
 ## Rules that bite
 
-- `robots` values must be lowercase (`"noindex, follow"`). The sitemap projection matches `noindex` literally, so `check` rejects mixed case.
-- A route with `robots` containing `noindex` or with `redirectTo` must not declare a positive `sitemap`. Use `sitemap: false` or omit it.
+- `robots` values must be lowercase (`"noindex, follow"`); `check` rejects mixed case. `head.robots` overrides the route's `robots`, in the page and in the sitemap.
+- A route with `robots` or `head.robots` containing `noindex` or with `redirectTo` must not declare a positive `sitemap`. Use `sitemap: false` or omit it.
 - A `related` target route without `link` fails `check`. Collection instances are exempt because their card uses the instance `title` and `description`.
-- Coverage enforcement sees only route files inside the named group folders. `route.tsx` layouts, `.ts` server routes, and ungrouped routes are not checked. List ungrouped public routes in `extraPublicRoutes`.
+- With named groups, coverage enforcement sees only route files inside those folders. Layouts and `.ts` server routes are never checked. List ungrouped public routes in `extraPublicRoutes`.
 - `routeConfig.outputPath` must be in an existing directory outside `src/routes`, so the route watcher does not loop.
 - The graph knows declared heads (`staticData.seo.head`) and collection instances, not what a dynamic `head()` computes at request time. A route's rendered headings and JSON-LD are verified only by inspecting HTML (`check --site`).
 - A FAQPage question or answer, or an Offer price, that is not in the server-rendered text fails `check --site`. Accordions must render closed panels into the HTML (for example `hidden="until-found"`), not mount them on open.

@@ -13,6 +13,7 @@ your real route tree.
 
 ```ts
 import { createSeo, defineJsonLd, jsonLdRef } from "pagegraph/react";
+import type {} from "pagegraph"; // makes the module below known to TypeScript
 
 import type { FileRouteTypes } from "../routeTree.gen";
 
@@ -29,7 +30,6 @@ const site = createSeo({
     name: "Example",
     logo: "/logo.png",
     publisherLogo: "/publisher.png",
-    defaultImage: "/og.png",
     defaultAuthor: { name: "Example Team" },
   },
   organization: {
@@ -139,10 +139,10 @@ directly, and turns each entry's `related` into graph edges. Instances inherit t
 `kind`, `sitemap`, and `titleTemplate`.
 
 ```ts
-// src/lib/seo/collections.ts
+// src/lib/collections.ts
 import { contentCollection } from "pagegraph";
 
-import { blogSource } from "../blog-source"; // e.g. a Fumadocs loader()
+import { blogSource } from "./blog-source"; // e.g. a Fumadocs loader()
 
 export const collections = () => [
   contentCollection({
@@ -178,7 +178,7 @@ export default defineConfig({
       origin: "https://example.com",
       indexable: process.env.DEPLOY_ENV === "production", // previews disallow everything
       robots: { contentSignal: "search=yes, ai-input=yes, ai-train=yes" },
-      collections: "src/lib/seo/collections.ts",
+      collections: "src/lib/collections.ts",
       exclude: ["app-only.tsx"],
       routeConfig: {
         outputPath: fileURLToPath(new URL("./src/lib/route-config.ts", import.meta.url)),
@@ -196,7 +196,7 @@ export default defineConfig({
   (`cloudflare:workers`) fails with its file name; add an app surface that is not a public page to
   `exclude` (route-file globs relative to the routes directory).
 - `routeConfig` is the coverage gate: dev and `vite build` fail when a page in an enforced group has
-  neither `staticData` nor `head`. Its `robotsExclusions` join `robots.disallow`.
+  neither `staticData` nor `head`. A site without route groups sets `enforceCoverageIn: "all"`. Its `robotsExclusions` join `robots.disallow`.
 - `indexable: false` serves a disallow-all `robots.txt` with no `Sitemap` line.
 
 ## 6. Serve robots.txt and sitemap.xml
@@ -226,6 +226,7 @@ import { tanstackStartGraph } from "pagegraph/tanstack-start";
 
 export default defineSeoConfig({
   loadGraph: tanstackStartGraph({ root: import.meta.dirname }),
+  ogImage: { severity: "editorial" }, // warn; remove once your pages have social images
 });
 ```
 

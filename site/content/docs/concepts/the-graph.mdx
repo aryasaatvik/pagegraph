@@ -61,6 +61,9 @@ Each sitemap entry's `<lastmod>` is the page's last declared change: an instance
 Augment `Register`, the same pattern TanStack Router uses, and `related` and `redirectTo` are typed against your real route tree. A renamed route becomes a compile error, not a dead link.
 
 ```ts
+import type {} from "pagegraph";
+import type { FileRouteTypes } from "./routeTree.gen";
+
 declare module "pagegraph" {
   interface Register {
     paths: FileRouteTypes["fullPaths"];
@@ -87,4 +90,4 @@ The graph knows declared heads and collection instances. It does not know what a
 
 ## Where drift surfaces
 
-Each gate catches a different kind of broken declaration: typed paths at type check, the Vite build's evaluation and coverage gates, `pagegraph check` for structural and editorial rules, and `pagegraph links verify` on the served site. The coverage gate is opt-in. With `routeConfig.enforceCoverageIn`, a page in those route groups that declares neither `staticData` nor `head` fails the build. See [Enforce route coverage in Vite](/docs/guides/coverage-gate).
+Each gate catches a different kind of broken declaration: typed paths at type check, the Vite build's evaluation and coverage gates, `pagegraph check` for structural and editorial rules, and `pagegraph links verify` on the served site. The coverage gate is opt-in. With `routeConfig.enforceCoverageIn`, a page it covers that declares neither `staticData` nor `head` fails the build. See [Enforce route coverage in Vite](/docs/guides/coverage-gate).

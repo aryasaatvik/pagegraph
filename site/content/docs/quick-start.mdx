@@ -1,6 +1,6 @@
 ---
 title: Quick start
-description: Add PageGraph to an existing TanStack Start app in five steps and finish by running pagegraph check against your own routes.
+description: Add PageGraph to an existing TanStack Start app and finish with a passing pagegraph check against your own routes.
 crumb: Quick start
 related: ["/docs/guides/ci-check", "/docs/concepts/the-graph", "/docs/reference/configuration"]
 ---
@@ -16,13 +16,22 @@ bun add -D lighthouse   # only for `pagegraph audit` performance evidence
 
 The `pagegraph` CLI runs on Node (`^22.19.0 || >=24`) and [Bun](https://bun.sh), for example `npx pagegraph` or `bunx pagegraph`.
 
-## 1. Bind your site identity once
+## 1. Bind your site identity and route types once
 
 Route files never see an origin or a brand name.
 
 ```ts
 // src/lib/seo.ts
 import { createSeo } from "pagegraph/react";
+import type {} from "pagegraph"; // makes the module below known to TypeScript
+import type { FileRouteTypes } from "../routeTree.gen";
+
+declare module "pagegraph" {
+  interface Register {
+    paths: FileRouteTypes["fullPaths"]; // `related` and `redirectTo` accept only real routes
+    kinds: "page" | "article"; // your own taxonomy
+  }
+}
 
 const site = createSeo({
   origin: "https://example.com",
@@ -30,7 +39,6 @@ const site = createSeo({
     name: "Example",
     logo: "/logo.png",
     publisherLogo: "/publisher.png",
-    defaultImage: "/og.png",
     defaultAuthor: { name: "Example Team" },
   },
   organization: {
@@ -50,23 +58,21 @@ export const { seoHead } = site;
 `staticData.seo` holds the crawl policy and the head together, and `seo.head` renders it. The graph and the checks read the same `staticData.seo.head`, so the page and the graph cannot disagree.
 
 ```tsx
-// src/routes/(marketing)/pricing.tsx
+// src/routes/pricing.tsx
 import { createFileRoute } from "@tanstack/react-router";
-import { seo } from "../../lib/seo";
+import { seo } from "../lib/seo";
 
-export const Route = createFileRoute("/(marketing)/pricing")({
+export const Route = createFileRoute("/pricing")({
   staticData: {
     seo: {
       kind: "page",
       crumb: "Pricing",
       sitemap: { priority: 0.9, changeFrequency: "weekly" },
-      related: ["/features", "/docs"],
       link: { title: "Pricing", description: "Simple volume pricing." },
       modifiedAt: "2026-09-29", // sitemap <lastmod> and the freshness report
       head: {
         title: "Pricing — Example",
-        description: "Simple volume pricing.",
-        image: { url: "/og/pricing.png", width: 1200, height: 630, alt: "Example pricing" },
+        description: "Compare Example plans and see what each one costs per month.",
         faqs: [{ question: "Is there a free plan?", answer: "Yes." }],
       },
     },
@@ -82,7 +88,7 @@ function PricingPage() {
 
 `seo.head` returns the `meta` and canonical `links` that TanStack renders into `<head>`: title, description, Open Graph and Twitter cards, robots, and the JSON-LD each page warrants. A BreadcrumbList is added on the matched leaf when its crumb trail has two or more entries. Article, FAQPage, Service and ItemList are added when the head declares them.
 
-Every sitemap page needs a social image: `pagegraph check` fails a page without one, and a same-origin image must exist under `public/`. Declare `image` per page as above, or resolve every page's image from one function with [Add per-page Open Graph images](/docs/guides/og-images).
+To link pages to each other, add `related: ["/docs"]` to `staticData.seo`. Each target needs its own declaration with a `link`.
 
 A route that renders from `loaderData` calls `seoHead(ctx, instance)` in its own `head()` and declares a `titleTemplate` such as `"%s | Example Blog"`. `seoHead` applies it, and the graph applies it to the route's collection pages.
 
@@ -92,7 +98,6 @@ The plugin builds the graph once per build, and on change in dev, inside your ap
 
 ```ts
 // vite.config.ts
-import { fileURLToPath } from "node:url";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { pagegraph } from "pagegraph/tanstack-start";
@@ -105,40 +110,13 @@ export default defineConfig({
     pagegraph({
       origin: "https://example.com",
       indexable: process.env.DEPLOY_ENV === "production", // previews disallow everything
-      robots: { contentSignal: "search=yes, ai-input=yes, ai-train=yes" },
-      collections: "src/lib/seo/collections.ts",
-      routeConfig: {
-        outputPath: fileURLToPath(new URL("./src/lib/route-config.ts", import.meta.url)),
-        publicGroups: ["(marketing)", "(docs)"],
-        enforceCoverageIn: ["(marketing)", "(docs)"],
-        alwaysDisallow: ["/dashboard", "/api"],
+      robots: {
+        disallow: ["/dashboard", "/api"],
+        contentSignal: "search=yes, ai-input=yes, ai-train=yes",
       },
     }),
   ],
 });
-```
-
-Pages that render from a content source, such as blog posts under `/blog/$slug`, enter the graph through a collections module:
-
-```ts
-// src/lib/seo/collections.ts — evaluated in the app's Vite pipeline
-import { contentCollection } from "pagegraph";
-import { blogSource } from "../blog-source"; // e.g. a Fumadocs loader()
-
-export const collections = () => [
-  contentCollection({
-    route: "/blog/$slug",
-    source: "blog",
-    pages: blogSource.getPages(),
-    entry: (page) => ({
-      title: page.data.title,
-      description: page.data.description,
-      publishedAt: page.data.date,
-      related: page.data.related,
-      image: page.data.image,
-    }),
-  }),
-];
 ```
 
 The plugin evaluates every route file that declares `staticData`, never the generated route tree, in a Node environment named `pagegraph`. A route that imports a module only the server runtime provides, such as `cloudflare:workers`, fails with its file name. Add an app-only route to `exclude` (route-file globs).
@@ -172,17 +150,45 @@ import { tanstackStartGraph } from "pagegraph/tanstack-start";
 
 export default defineSeoConfig({
   loadGraph: tanstackStartGraph({ root: import.meta.dirname }),
+  ogImage: { severity: "editorial" }, // warn; remove once your pages have social images
 });
 ```
 
 Run the check from the app root:
 
 ```bash
-pagegraph check
+bunx pagegraph check # or npx pagegraph check
 ```
+
+The check passes and warns that `/pricing` has no social image. Add one with [Add per-page Open Graph images](/docs/guides/og-images), then remove the `ogImage` line: by default a sitemap page without an image fails the check.
 
 It exits 1 on structural violations and reports editorial findings without failing. Stdout is data and stderr is status, so `pagegraph check --json | jq` works.
 
+## 6. Add content pages, if you have them
+
+Pages behind a param route such as `/blog/$slug` enter the graph through a collections module. Name it in the plugin with `collections: "src/lib/collections.ts"`:
+
+```ts
+// src/lib/collections.ts — evaluated in the app's Vite pipeline
+import { contentCollection } from "pagegraph";
+import { blogSource } from "./blog-source"; // e.g. a Fumadocs loader()
+
+export const collections = () => [
+  contentCollection({
+    route: "/blog/$slug",
+    source: "blog",
+    pages: blogSource.getPages(),
+    entry: (page) => ({
+      title: page.data.title,
+      description: page.data.description,
+      publishedAt: page.data.date,
+    }),
+  }),
+];
+```
+
 ## Next steps
+
+To fail the build when a new route declares no SEO, turn on the [coverage gate](/docs/guides/coverage-gate).
 
 Run `pagegraph check` in CI, and add `--site` to check the rendered HTML as well. See [Gate CI with pagegraph check](/docs/guides/ci-check). To see why one declaration can drive all of these outputs, read [The graph](/docs/concepts/the-graph).

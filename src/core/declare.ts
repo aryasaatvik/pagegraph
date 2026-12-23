@@ -59,6 +59,9 @@ export interface SeoFaq {
 /** A top-level JSON-LD entity or graph ready to serialize into a script element. */
 export type JsonLdDocument = WithContext<Thing> | Graph;
 
+/** The schema.org types an article page can declare. */
+export type ArticleType = "Article" | "BlogPosting" | "NewsArticle";
+
 /** A consumer-owned social image, as an absolute URL or site-relative asset path. */
 export interface SeoImage {
   readonly url: string;
@@ -92,6 +95,8 @@ export interface SeoPageHead {
         modifiedAt?: string | undefined;
         author?: { name: string; url?: string | undefined } | undefined;
         image?: string | undefined;
+        /** schema.org type of the generated JSON-LD. Defaults to `"Article"`. */
+        type?: ArticleType | undefined;
         tags?: ReadonlyArray<string> | undefined;
       }
     | undefined;

@@ -23,8 +23,8 @@ export interface SeoSite {
   logo: string;
   /** Article `publisher.logo` (Google wants an ImageObject distinct from the brand mark). */
   publisherLogo: string;
-  /** Article `image` when the instance declares none. */
-  defaultImage: string;
+  /** Article `image` when the instance declares none. Without either, the Article has no image. */
+  defaultImage?: string | undefined;
   /** Article `author` when the instance declares none. */
   defaultAuthor: { name: string; url?: string | undefined };
 }

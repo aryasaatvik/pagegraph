@@ -138,7 +138,9 @@ export function createSeo(config: SeoConfig): Seo {
         kind: "article",
         source: "generated",
         document: jsonLd.generateArticleSchema({
-          headline: resolvedOgTitle,
+          type: article.type,
+          // The title without the route's template: a headline carries no site suffix.
+          headline: instance.ogTitle ?? instance.title,
           description: instance.description,
           image: image?.url,
           datePublished: article.publishedAt,

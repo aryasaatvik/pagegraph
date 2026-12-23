@@ -32,7 +32,7 @@ import {
   type JsonLdEntityIds,
   type JsonLdEntry,
 } from "./json-ld-composition";
-import type { SeoFaq } from "../core/declare";
+import type { ArticleType, SeoFaq } from "../core/declare";
 import { absoluteUrl, type SeoConfig } from "./site";
 
 export interface ServiceParams {
@@ -54,6 +54,8 @@ export interface ItemListEntry {
 }
 
 export interface ArticleParams {
+  /** schema.org type; defaults to `"Article"`. */
+  type?: ArticleType | undefined;
   headline: string;
   description: string;
   image?: string | undefined;
@@ -212,14 +214,18 @@ export function createJsonLd(config: SeoConfig): JsonLd {
       ...(params.author.url && { url: params.author.url }),
     };
 
+    // Deliberately NOT absolutized: a declared instance image lands verbatim
+    // (og:image is where the absolute form is required, and seoHead does that).
+    const image =
+      params.image ??
+      (site.defaultImage === undefined ? undefined : absoluteUrl(origin, site.defaultImage));
+
     return {
       "@context": "https://schema.org",
-      "@type": "Article",
+      "@type": params.type ?? "Article",
       headline: params.headline,
       description: params.description,
-      // Deliberately NOT absolutized: a declared instance image lands verbatim
-      // (og:image is where the absolute form is required, and seoHead does that).
-      image: params.image ?? absoluteUrl(origin, site.defaultImage),
+      ...(image === undefined ? {} : { image }),
       datePublished: params.datePublished,
       dateModified: params.dateModified ?? params.datePublished,
       author: authorSchema,

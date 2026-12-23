@@ -2,7 +2,7 @@ import type { AnyRouteMatch } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
 import { buildSeoGraph, type OgImageNode, type RouteSeo } from "../../src/core";
-import { createSeo, defineJsonLd } from "../../src/react";
+import { createSeo, defineJsonLd, type SeoPageHead } from "../../src/react";
 
 const routeMatch = (pathname: string): AnyRouteMatch =>
   ({ id: pathname, pathname, staticData: {} }) as unknown as AnyRouteMatch;
@@ -341,5 +341,56 @@ describe("the Markdown twin link", () => {
   it("follows the graph: a layout's declaration covers its index route and no other child", () => {
     expect(linksOf(["/"], ["/docs", "source"], ["/docs/"])).toContainEqual(twin("/docs.md"));
     expect(linksOf(["/"], ["/docs", "source"], ["/docs/setup"])).toHaveLength(1);
+  });
+});
+
+describe("article pages", () => {
+  const site = {
+    name: "Example",
+    logo: "/logo.png",
+    publisherLogo: "/publisher.png",
+    defaultAuthor: { name: "Team" },
+  };
+  const organization = { description: "Example", sameAs: [] };
+  const match = {
+    ...routeMatch("/blog/post"),
+    staticData: { seo: { kind: "article", titleTemplate: "%s | Example Blog" } },
+  };
+  const article = (config: Parameters<typeof createSeo>[0], head: Partial<SeoPageHead> = {}) =>
+    createSeo(config)
+      .seoHead(
+        { match, matches: [match] },
+        {
+          title: "A post",
+          description: "About it.",
+          article: { publishedAt: "2026-09-01" },
+          ...head,
+        },
+      )
+      .meta.flatMap((tag) => (tag && "script:ld+json" in tag ? [tag["script:ld+json"]] : []))[0];
+
+  it("describes the post itself: no title suffix, and no image a site does not have", () => {
+    const post = article({ origin: "https://example.com", site, organization });
+    expect(post).toMatchObject({ "@type": "Article", headline: "A post" });
+    expect(post).not.toHaveProperty("image");
+  });
+
+  it("uses the declared type, social title and default image", () => {
+    const post = article(
+      {
+        origin: "https://example.com",
+        site: { ...site, defaultImage: "/blog.png" },
+        organization,
+      },
+      {
+        ogTitle: "A better post",
+        article: { publishedAt: "2026-09-01", type: "BlogPosting" },
+      },
+    );
+    expect(post).toMatchObject({
+      "@type": "BlogPosting",
+      headline: "A better post",
+      image: "https://example.com/blog.png",
+    });
   });
 });

@@ -876,8 +876,9 @@ path globs to omit metadata while keeping captured sections in the gate. The def
 `0.8` only when omitted; any probability at or above the configured cutoff is a violation, and
 values below it pass. Changing the cutoff reuses answers and recalculates verdicts.
 
-By default, every rule sees every fact and all context, so editing one fact asks every question
-again. `claims.scopes` lists what a rule needs:
+By default, every rule sees every fact and all context. Change one fact and PageGraph asks every
+question again. To limit which questions it repeats, define a scope for each rule.
+In `claims.scopes`, list the facts and context each rule needs.
 
 ```ts
 context: { pricing: pricingPolicy, voice: voiceGuide },
@@ -887,12 +888,13 @@ scopes: {
 },
 ```
 
-The model cannot catch copy that contradicts a fact outside the rule's scope unless the section
-renders that fact. Each distinct scope adds one model call per section.
+If you leave out a fact, the model can't tell when copy contradicts it unless the section
+renders that fact. When asking the model, PageGraph makes one call per distinct scope per section.
 
-`claims check` records the answers each environment uses in `.pagegraph/decisions/claims/usage/`.
-Commit these files. To delete unused answers, run `claims check` in every environment that has its
-own answers, then name them all:
+An environment is a way you build or run your app, such as a production build or a
+dev server. `claims check` records the answers each environment uses in
+`.pagegraph/decisions/claims/usage/`. Commit these files. Before deleting unused answers, run
+`claims check` in every environment with its own answers. Then name each one with `--environment`.
 
 ```sh
 pagegraph claims prune --environment build-production --environment serve-development

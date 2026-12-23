@@ -39,7 +39,7 @@ Pass `graph.prerenderPages` to Start as shown in the rendered Markdown setup. Th
 
 ## Ask and commit answers
 
-Run `pagegraph claims check` after changing prose, facts, context or rules, then review and commit `.pagegraph/decisions/claims/`. The cache key includes the rule definition fingerprint, model and input hash. Cached answers are reused, and `--refresh` asks again and replaces them. The command reports cached and asked counts and exits nonzero on violations. It also records which answers it used; see [Remove unused answers](#remove-unused-answers). Set `OPENROUTER_API_KEY` (or `TYPESAFE_API_KEY`) when answers need asking. `pagegraph check` also replays configured claims without model calls.
+Run `pagegraph claims check` after changing prose, facts, context or rules, then review and commit `.pagegraph/decisions/claims/`. The cache key includes the rule definition fingerprint, model and input hash. Cached answers are reused, and `--refresh` asks again and replaces them. The command reports cached and asked counts and exits nonzero on violations. It also records which answers it used. See [Remove unused answers](#remove-unused-answers). Set `OPENROUTER_API_KEY` (or `TYPESAFE_API_KEY`) when answers need asking. `pagegraph check` also replays configured claims without model calls.
 
 ```sh
 pagegraph claims check
@@ -55,7 +55,9 @@ The default cutoff is `0.8` only when omitted. Any probability at or above the c
 
 ## Ask only what an edit affects
 
-By default, every rule sees every fact and all context, so editing one fact asks every question again. Declare a scope to list the facts and context a rule needs:
+By default, every rule sees every fact and all context. Change one fact and PageGraph asks every question again.
+
+A rule's scope lists the facts and context it needs. Use `claims.scopes` to limit which questions PageGraph repeats after an edit.
 
 ```ts
 claims: {
@@ -69,13 +71,21 @@ claims: {
 },
 ```
 
-`facts` takes globs over fact ids. Facts a section renders with `<Fact>` are always included. List every fact the rule compares copy with: the model cannot catch hand-typed copy that contradicts a fact outside the scope. Leave the scope out if you are unsure. A scope that names an unknown rule, fact or context fails the check.
+`facts` accepts glob patterns that match fact IDs. PageGraph always includes facts the section renders with `<Fact>`.
 
-Rules with the same scope share one model call per section, so each distinct scope adds a call. Add scopes without changing copy, facts, context or rules in the same edit. `pagegraph claims check` then reuses the answers you already committed instead of asking again.
+Include every fact the rule compares against hand-written copy. If you omit a fact and the section doesn't render it, the model can't tell when the copy contradicts it. Leave the scope out if you're unsure.
+
+The check fails if a scope names an unknown rule or context entry, or if a pattern matches no facts.
+
+Rules with the same scope share one model call per section when they need new answers. To reuse committed answers when you first add scopes, leave copy, facts, context and rules unchanged. Run `pagegraph claims check` and commit the result.
 
 ## Remove unused answers
 
-`pagegraph claims check` records the answers each environment uses in `.pagegraph/decisions/claims/usage/`. Commit these files with the answers. Both `claims check` and `pagegraph check` report how many answers no environment uses. To delete them, run `claims check` in every environment that has its own copy, facts, rules or model, then name them all:
+An environment is a way you build or run your app, such as a production build or a dev server. PageGraph names it after the Vite command and mode by default. If something else changes the answers, such as an environment variable, set `claims.environment` to a distinct name.
+
+`pagegraph claims check` records the answers each environment uses in `.pagegraph/decisions/claims/usage/`. Commit these files with the answers. Both `claims check` and `pagegraph check` report how many answers are unused. Answers that only your tests replay count as unused.
+
+Before pruning, run `claims check` in every environment with its own copy, facts, rules or model. Then repeat `--environment` for each one. PageGraph keeps answers used by any recorded environment.
 
 ```sh
 pagegraph claims check
@@ -83,7 +93,7 @@ pagegraph claims check --dev http://localhost:3000
 pagegraph claims prune --environment build-production --environment serve-development
 ```
 
-An environment is named after its Vite command and mode. If something else changes its answers, such as an environment variable, set `claims.environment` to a distinct name. To retire an environment, delete its usage file. Answers that only your tests replay count as unused.
+To retire an environment, delete its usage file.
 
 ## Choose the model transport
 

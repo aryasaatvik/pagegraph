@@ -20,7 +20,7 @@ import type { SitemapPolicy } from "./declare";
 import { freshnessReport, type FreshnessPolicy } from "./freshness";
 import type { SeoGraph, SeoNode } from "./graph";
 import type { LinkEdge } from "./links";
-import { isSitemapEligible, parseDeclaredDate } from "./projections";
+import { isNoindex, isSitemapEligible, pageRobots, parseDeclaredDate } from "./projections";
 import { decidingRule, parseWildcardRules } from "./robots-rules";
 
 export type Severity = "structural" | "editorial";
@@ -95,9 +95,7 @@ const searchListings = (graph: SeoGraph): ReadonlyArray<SearchListing> =>
     .filter(
       (node) =>
         isInstance(node) ||
-        (node.policy.redirectTo === undefined &&
-          !node.policy.robots?.includes("noindex") &&
-          !node.path.includes("$")),
+        (node.policy.redirectTo === undefined && !isNoindex(node) && !node.path.includes("$")),
     )
     .map((node) => ({
       path: node.path,
@@ -253,21 +251,16 @@ const CHECK_RULES: ReadonlyArray<CheckRule> = [
     severity: "structural",
     evaluate: (graph) =>
       [...graph.nodes.values()]
-        .filter(
-          (node) =>
-            hasPositiveSitemap(node.policy.sitemap) &&
-            node.policy.robots?.toLowerCase().includes("noindex"),
-        )
+        .filter((node) => hasPositiveSitemap(node.policy.sitemap) && isNoindex(node))
         .map((node) => ({
           path: node.path,
-          message: `"${node.path}" declares a sitemap policy but its robots value is "${node.policy.robots}".`,
+          message: `"${node.path}" declares a sitemap policy but its robots value is "${pageRobots(node)}".`,
           fix: "Drop the sitemap policy (or set `sitemap: false`) on a noindex page, or remove the noindex robots value.",
         })),
   },
   {
-    // Robots declarations are house-convention lowercase: the sitemap projection
-    // matches `includes("noindex")` literally, so a miscased value ("Noindex")
-    // would silently stay sitemap-eligible. This gate makes that unrepresentable.
+    // Robots declarations are house-convention lowercase, so the declared value
+    // compares equal wherever it is read or rendered.
     name: "robots-not-lowercase",
     severity: "structural",
     evaluate: (graph) =>

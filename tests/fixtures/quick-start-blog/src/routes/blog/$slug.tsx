@@ -1,9 +1,9 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 
-import { blogSource } from "../../../lib/blog-source";
-import { seoHead } from "../../../lib/seo";
+import { blogSource } from "../../lib/blog-source";
+import { seoHead } from "../../lib/seo";
 
-export const Route = createFileRoute("/(marketing)/blog/$slug")({
+export const Route = createFileRoute("/blog/$slug")({
   staticData: {
     seo: {
       kind: "article",

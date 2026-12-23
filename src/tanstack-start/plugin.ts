@@ -228,17 +228,21 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
     },
     // Runs after Vite invalidates the changed file in each environment, so the
     // next evaluation reads fresh modules.
-    hotUpdate({ file, modules }) {
-      if (this.environment.name !== GRAPH_ENVIRONMENT) return;
-      const routesDirectory = resolve(root, options.routesDirectory ?? "src/routes");
-      if (modules.length === 0 && !file.startsWith(`${routesDirectory}/`)) return;
-      generation += 1;
-      current = undefined;
-      for (const other of Object.values(server?.environments ?? {})) {
-        if (other.name === GRAPH_ENVIRONMENT) continue;
-        const runtime = other.moduleGraph.getModuleById(RESOLVED_RUNTIME_ID);
-        if (runtime !== undefined) void other.reloadModule(runtime);
-      }
+    hotUpdate: {
+      // Vite adds the modules whose `import.meta.glob` matches a new or deleted file in its own hook.
+      order: "post",
+      handler({ file, modules }) {
+        if (this.environment.name !== GRAPH_ENVIRONMENT) return;
+        const routesDirectory = resolve(root, options.routesDirectory ?? "src/routes");
+        if (modules.length === 0 && !file.startsWith(`${routesDirectory}/`)) return;
+        generation += 1;
+        current = undefined;
+        for (const other of Object.values(server?.environments ?? {})) {
+          if (other.name === GRAPH_ENVIRONMENT) continue;
+          const runtime = other.moduleGraph.getModuleById(RESOLVED_RUNTIME_ID);
+          if (runtime !== undefined) void other.reloadModule(runtime);
+        }
+      },
     },
     buildApp: {
       order: "pre",
@@ -379,7 +383,13 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
       runtimeModulesPlugin,
       ...(options.routeConfig === undefined
         ? []
-        : [seoRouteConfig({ ...options.routeConfig, routesDirectory: options.routesDirectory })]),
+        : [
+            seoRouteConfig({
+              ...options.routeConfig,
+              routesDirectory: options.routesDirectory,
+              exclude: options.exclude,
+            }),
+          ]),
     ],
     {
       prerenderPages:

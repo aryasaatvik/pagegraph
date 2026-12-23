@@ -9,7 +9,10 @@ import type { PagegraphOptions } from "../tanstack-start/graph";
 export interface SiteRuntime {
   readonly origin: string;
   readonly indexable: boolean;
-  readonly robots: Pick<RobotsConfig, "disallow" | "contentSignal" | "directives">;
+  readonly robots: Pick<
+    RobotsConfig,
+    "disallow" | "contentSignal" | "directives" | "crawlWhenNotIndexable"
+  >;
 }
 
 /** A graph, plus the release of whatever producing it acquired. */

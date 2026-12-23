@@ -42,6 +42,8 @@ export type { ContentCollectionOptions, ContentEntry } from "./collections";
 export { graphFromJson, graphToJson } from "./wire";
 export type { SeoGraphJson } from "./wire";
 
+export { pageUrl } from "./page-url";
+
 export {
   contentSignal,
   inspectNode,

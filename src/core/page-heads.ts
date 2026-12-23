@@ -1,6 +1,7 @@
 import type { SeoImage } from "./declare";
 import { globToRegExp } from "./checks";
 import type { SeoGraph, SeoNode } from "./graph";
+import { isNoindex } from "./projections";
 
 /** Plain document metadata, without framework or schema dependencies. */
 export interface PageHead {
@@ -29,12 +30,7 @@ export function selectPageHeadNodes(
       !node.path.includes("$") &&
       (node.policy.sitemap !== undefined || node.instance !== undefined) &&
       !excludes.some((pattern) => pattern.test(node.path)) &&
-      (options.indexable === false ||
-        (node.policy.redirectTo === undefined &&
-          !node.policy.robots
-            ?.toLowerCase()
-            .split(/[\s,]+/)
-            .includes("noindex"))),
+      (options.indexable === false || (node.policy.redirectTo === undefined && !isNoindex(node))),
   );
 }
 

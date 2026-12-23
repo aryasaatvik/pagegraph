@@ -1,11 +1,11 @@
 ---
 title: Enforce route coverage in Vite
-description: Fail vite build when a page in an enforced route group declares neither staticData nor head, and derive robots exclusions from the route tree.
+description: Fail vite build when a page declares neither staticData nor head, with or without route groups, and derive robots exclusions from the route tree.
 crumb: Coverage gate
 related: ["/docs/reference/configuration", "/docs/concepts/the-graph"]
 ---
 
-The coverage gate parses your route tree and fails `vite build` when a page in an enforced route group has neither `staticData` nor `head`. This guide turns it on and shows what else it derives.
+The coverage gate parses your route tree and fails `vite build` when a page it covers has neither `staticData` nor `head`. This guide turns it on and shows what else it derives.
 
 ## Turn on the gate
 
@@ -26,9 +26,21 @@ pagegraph({
 });
 ```
 
+To check every page in the routes directory without route groups, set `enforceCoverageIn: "all"`. List app-only routes in `exclude`.
+
+```ts
+pagegraph({
+  origin: "https://example.com",
+  exclude: ["dashboard/**"],
+  routeConfig: { enforceCoverageIn: "all" },
+});
+```
+
+The gate skips layouts, server routes and routes that match `exclude`. To keep a page out of search, set `robots: "noindex"` in `staticData.seo`.
+
 ## Use the derived config module
 
-The gate also derives a small config module from the route tree:
+With `outputPath`, the gate also derives a small config module from the route tree:
 
 - `robotsExclusions`: the plugin adds them to `robots.txt`.
 - `reservedSegments`: top-level segments an app must not hand out as tenant or org slugs.

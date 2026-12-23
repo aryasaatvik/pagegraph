@@ -6,6 +6,7 @@
  */
 
 import type { SeoEdge, SeoGraph, SeoNode } from "./graph";
+import { pageUrl } from "./page-url";
 
 export interface ProjectionConfig {
   origin: string;
@@ -30,6 +31,12 @@ export interface RobotsConfig extends ProjectionConfig {
    */
   directives?: ReadonlyArray<string> | undefined;
   /**
+   * Let crawlers fetch a host that is not indexable, so they can read its `noindex`. The host must
+   * send one itself, as an `X-Robots-Tag` header or a robots meta; without it, it can be indexed.
+   * The file lists no sitemap and keeps `disallow`. Defaults to disallowing everything.
+   */
+  crawlWhenNotIndexable?: boolean | undefined;
+  /**
    * Last-mile override: receives the rendered robots.txt and returns the file
    * to emit. Runs for indexable and preview hosts. Use when you need to wrap
    * or replace the default body rather than add group lines.
@@ -52,6 +59,19 @@ const escapeXml = (value: string): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
 
+/** The robots value a page renders: its head's own, else its route's. */
+export const pageRobots = (node: SeoNode): string | undefined =>
+  node.head?.robots ?? node.policy.robots;
+
+/** Whether a robots value keeps a page out of search: `noindex`, or `none`, which implies it. */
+export function hasNoindex(robots: string | undefined): boolean {
+  const directives = robots?.toLowerCase().split(/[\s,]+/) ?? [];
+  return directives.includes("noindex") || directives.includes("none");
+}
+
+/** Whether a page declares, in its head or on its route, that search must leave it out. */
+export const isNoindex = (node: SeoNode): boolean => hasNoindex(pageRobots(node));
+
 /**
  * A node belongs in the sitemap when it declares a positive sitemap policy, is not
  * a redirect, is not robots-noindexed, and is not a param template (a route whose
@@ -59,15 +79,10 @@ const escapeXml = (value: string): string =>
  */
 export function isSitemapEligible(node: SeoNode): boolean {
   if (node.policy.redirectTo !== undefined) return false;
-  if (node.policy.robots?.includes("noindex")) return false;
+  if (isNoindex(node)) return false;
   if (!node.policy.sitemap) return false; // false or absent
   if (node.path.includes("$")) return false;
   return true;
-}
-
-/** Canonical absolute URL for a node under the given origin. */
-function urlForNode(origin: string, node: SeoNode): string {
-  return node.path === "/" ? origin : `${origin}${node.path}`;
 }
 
 /**
@@ -144,7 +159,7 @@ export function renderSitemap(graph: SeoGraph, cfg: ProjectionConfig): string {
   const seen = new Set<string>();
   const entries: Array<string> = [];
   for (const node of [...staticNodes, ...instanceNodes]) {
-    const url = urlForNode(cfg.origin, node);
+    const url = pageUrl(cfg.origin, node.path);
     const key = url.toLowerCase().replace(/\/$/, "");
     if (seen.has(key)) continue;
     seen.add(key);
@@ -173,8 +188,8 @@ const groupLines = (cfg: RobotsConfig): Array<string> => {
 };
 
 /**
- * Render robots.txt. A non-indexable host (previews) gets a disallow-all
- * with no Sitemap line; an indexable host disallows exactly the prefixes the caller
+ * Render robots.txt. A non-indexable host (previews) gets a disallow-all, or
+ * with `crawlWhenNotIndexable` an open file, and never a Sitemap line; an indexable host disallows exactly the prefixes the caller
  * passes. Pages that declare `robots: noindex` are intentionally NOT added as
  * Disallow entries — a Disallow would stop crawlers reaching the page to read its
  * `noindex, follow` meta, so the graph's per-node robots policy never feeds this
@@ -186,18 +201,20 @@ const groupLines = (cfg: RobotsConfig): Array<string> => {
  * the whole file.
  */
 export function renderRobots(_graph: SeoGraph, cfg: RobotsConfig): string {
+  const rules = ["Allow: /", ...cfg.disallow.map((path) => `Disallow: ${path}`)];
   const rendered = cfg.indexable
     ? [
         "User-agent: *",
         ...groupLines(cfg),
-        "Allow: /",
-        ...cfg.disallow.map((path) => `Disallow: ${path}`),
+        ...rules,
         "",
         `Sitemap: ${cfg.origin}/sitemap.xml`,
         `Host: ${cfg.origin}`,
         "",
       ].join("\n")
-    : ["User-agent: *", "Disallow: /", ""].join("\n");
+    : ["User-agent: *", ...(cfg.crawlWhenNotIndexable === true ? rules : ["Disallow: /"]), ""].join(
+        "\n",
+      );
   return cfg.transform === undefined ? rendered : cfg.transform(rendered);
 }
 

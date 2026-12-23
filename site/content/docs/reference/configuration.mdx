@@ -11,33 +11,33 @@ PageGraph is configured in two places. `pagegraph()` in `vite.config.ts` holds s
 
 Imported from `pagegraph/tanstack-start`.
 
-| Option            | Type                                                                   | What it does                                                                                                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `origin`          | `string`                                                               | This build's canonical origin, no trailing slash, such as `https://example.com`. Required                                                                                                          |
-| `indexable`       | `boolean`                                                              | Whether this host may be indexed. A non-indexable build serves a disallow-all `robots.txt` with no Sitemap line. Defaults to `true`                                                                |
-| `robots`          | `{ disallow, contentSignal, directives }`                              | `disallow`: path prefixes disallowed on an indexable host, beyond the route-config exclusions. `contentSignal`: the `Content-Signal` value. `directives`: extra lines in the `User-agent: *` group |
-| `collections`     | `string`                                                               | Root-relative module whose `collections` export is a `SeoCollection[]`, or a function returning one (sync or async)                                                                                |
-| `routeConfig`     | object                                                                 | Generates the route-config module and enforces per-group SEO coverage. Its robots exclusions join `robots.disallow`. See below                                                                     |
-| `markdown`        | `{ origin, serverEntry }`                                              | `origin`: canonical origin for rendered documents and twin links. `serverEntry`: relative to the Vite root, default `dist/server/index.js`                                                         |
-| `facts`           | `string`                                                               | Root-relative module exporting the code-owned document facts as `facts`                                                                                                                            |
-| `claims`          | `{ rules, model, cutoff, context, scopes, environment, excludeHeads }` | Committed claims answers gate rendered documents and graph heads at build time. See [Gate claims in page copy](/docs/guides/claims-gate)                                                           |
-| `ogImage`         | `OgImageResolver`                                                      | Fallback social image resolver. Use the same one in `createSeo`. See [Add per-page Open Graph images](/docs/guides/og-images)                                                                      |
-| `exclude`         | `string[]`                                                             | Route-file globs, relative to the routes directory, that are never evaluated for the graph. Their paths stay out of the graph                                                                      |
-| `routesDirectory` | `string`                                                               | Relative to the Vite root. Defaults to `src/routes`                                                                                                                                                |
+| Option            | Type                                                                   | What it does                                                                                                                                                                                                                                                                    |
+| ----------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `origin`          | `string`                                                               | This build's canonical origin, no trailing slash, such as `https://example.com`. Required                                                                                                                                                                                       |
+| `indexable`       | `boolean`                                                              | Whether this host may be indexed. Defaults to `true`. With `false`, `robots.txt` omits the Sitemap line and blocks crawling unless `robots.crawlWhenNotIndexable` is `true`                                                                                                     |
+| `robots`          | `{ disallow, contentSignal, directives, crawlWhenNotIndexable }`       | `disallow` blocks path prefixes in addition to route-config exclusions. `contentSignal` sets `Content-Signal`. `directives` adds lines to the `User-agent: *` group. On a non-indexable host, `crawlWhenNotIndexable: true` lets crawlers read `noindex`. Your app must send it |
+| `collections`     | `string`                                                               | Root-relative module whose `collections` export is a `SeoCollection[]`, or a function returning one (sync or async)                                                                                                                                                             |
+| `routeConfig`     | object                                                                 | Enforces SEO coverage. Set `outputPath` to generate the route-config module. Its robots exclusions join `robots.disallow`. See below                                                                                                                                            |
+| `markdown`        | `{ origin, serverEntry }`                                              | `origin`: canonical origin for rendered documents and twin links. `serverEntry`: relative to the Vite root, default `dist/server/index.js`                                                                                                                                      |
+| `facts`           | `string`                                                               | Root-relative module exporting the code-owned document facts as `facts`                                                                                                                                                                                                         |
+| `claims`          | `{ rules, model, cutoff, context, scopes, environment, excludeHeads }` | Committed claims answers gate rendered documents and graph heads at build time. See [Gate claims in page copy](/docs/guides/claims-gate)                                                                                                                                        |
+| `ogImage`         | `OgImageResolver`                                                      | Fallback social image resolver. Use the same one in `createSeo`. See [Add per-page Open Graph images](/docs/guides/og-images)                                                                                                                                                   |
+| `exclude`         | `string[]`                                                             | Route-file globs relative to the routes directory. PageGraph skips matching files when building the graph and checking coverage. Their paths stay out of the graph                                                                                                              |
+| `routesDirectory` | `string`                                                               | Relative to the Vite root. Defaults to `src/routes`                                                                                                                                                                                                                             |
 
 `pagegraph()` returns an object with `prerenderPages`, which you pass to TanStack Start's `pages` option when you capture rendered Markdown.
 
 ### routeConfig
 
-| Option              | What it does                                                                    |
-| ------------------- | ------------------------------------------------------------------------------- |
-| `outputPath`        | Absolute path the generated route-config module is written to                   |
-| `publicGroups`      | Route groups whose page leaves form the public surface. Include the parens      |
-| `enforceCoverageIn` | Route groups where every page leaf must declare `staticData` or `head`          |
-| `disallowGroups`    | Route groups whose page paths are disallowed in `robots.txt`, such as auth      |
-| `extraPublicRoutes` | Public routes outside any group folder, so nothing discovers them               |
-| `reservedExtras`    | Reserved top-level segments that are not route-tree paths, such as an API mount |
-| `alwaysDisallow`    | Prefixes always disallowed in `robots.txt`, route tree or not                   |
+| Option              | What it does                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| `outputPath`        | Absolute path for the generated route-config module. Omit this option to skip writing the module    |
+| `publicGroups`      | Route groups whose page leaves form the public surface. Include the parens                          |
+| `enforceCoverageIn` | Require `staticData` or `head` on every page in the listed route groups. Use `"all"` for every page |
+| `disallowGroups`    | Route groups whose page paths are disallowed in `robots.txt`, such as auth                          |
+| `extraPublicRoutes` | Public routes outside any group folder, so nothing discovers them                                   |
+| `reservedExtras`    | Reserved top-level segments that are not route-tree paths, such as an API mount                     |
+| `alwaysDisallow`    | Prefixes always disallowed in `robots.txt`, route tree or not                                       |
 
 `routeConfig.outputPath` must be in an existing directory outside `src/routes`, so the route watcher does not loop. See [Enforce route coverage in Vite](/docs/guides/coverage-gate).
 
@@ -45,19 +45,19 @@ Imported from `pagegraph/tanstack-start`.
 
 Imported from `pagegraph/react`. `createSeo` binds site identity once so route files never repeat it.
 
-| Option          | What it does                                                                                              |
-| --------------- | --------------------------------------------------------------------------------------------------------- |
-| `origin`        | Canonical origin, no trailing slash                                                                       |
-| `site`          | Site identity: `name`, `logo`, `publisherLogo`, `defaultImage`, `defaultAuthor`                           |
-| `organization`  | Organization data for JSON-LD: `legalName`, `description`, `sameAs`, `contactPoint`                       |
-| `website`       | Optional. `searchPath` adds a SearchAction to the WebSite JSON-LD; omit it without a search page          |
-| `jsonLd`        | Optional JSON-LD configuration                                                                            |
-| `ogImage`       | Resolver shared with `pagegraph({ ogImage })` so rendered tags and graph heads agree                      |
-| `transformHead` | Last-mile override for every head `seoHead` renders. Runs after the canonical, title template and JSON-LD |
+| Option          | What it does                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `origin`        | Canonical origin, no trailing slash                                                                                                                 |
+| `site`          | Site identity includes `name`, `logo`, `publisherLogo` and `defaultAuthor`. Optional `defaultImage` supplies the fallback image for Article JSON-LD |
+| `organization`  | Organization data for JSON-LD: `legalName`, `description`, `sameAs`, `contactPoint`                                                                 |
+| `website`       | Optional. `searchPath` adds a SearchAction to the WebSite JSON-LD; omit it without a search page                                                    |
+| `jsonLd`        | Optional JSON-LD configuration                                                                                                                      |
+| `ogImage`       | Resolver shared with `pagegraph({ ogImage })` so rendered tags and graph heads agree                                                                |
+| `transformHead` | Last-mile override for every head `seoHead` renders. Runs after the canonical, title template and JSON-LD                                           |
 
 ## Route declaration
 
-The route's `staticData.seo` accepts these policy fields: `kind`, `crumb`, `sitemap` (or `false`), `robots`, `related`, `link`, `redirectTo`, `modifiedAt` and `titleTemplate`. `head` holds the full `title` and `description`, plus optional `faqs`, `article`, `service`, `itemList`, `jsonLd`, `ogTitle`, `canonicalPath`, `breadcrumbs` and `image`. `crumb` accepts `(match) => string` for dynamic segments. `staticData.markdown` is `"rendered"` or `"source"`, and `staticData.llms` sets the llms.txt group.
+The route's `staticData.seo` accepts these policy fields: `kind`, `crumb`, `sitemap` (or `false`), `robots`, `related`, `link`, `redirectTo`, `modifiedAt` and `titleTemplate`. `head` holds the full `title` and `description`, plus optional `faqs`, `article`, `service`, `itemList`, `jsonLd`, `ogTitle`, `canonicalPath`, `breadcrumbs` and `image`. `crumb` accepts `(match) => string` for dynamic segments. `sitemap.changeFrequency` accepts every value the sitemap protocol defines, `always` to `never`. `article.type` is `"Article"` (default), `"BlogPosting"` or `"NewsArticle"`. `staticData.markdown` is `"rendered"` or `"source"`, and `staticData.llms` sets the llms.txt group.
 
 Write `staticData` as an object literal and `head: seo.head`. The coverage gate reads both keys statically, and a helper call would make TanStack infer `any` search and loader types for the route tree.
 

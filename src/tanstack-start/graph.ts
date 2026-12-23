@@ -19,7 +19,6 @@ import {
   type SeoGraph,
   type SeoRouteNode,
 } from "../core/graph";
-import type { RobotsConfig } from "../core/projections";
 import type { SiteRuntime } from "../config/graph-loader";
 import {
   deriveRouteConfig,
@@ -30,7 +29,7 @@ import { scanRoutes, type ScannedRoutes } from "./routes";
 import { decodeFacts, type Facts } from "../markdown/facts";
 
 /** The robots.txt policy a build serves; `origin` and indexability come from {@link SiteRuntime}. */
-export type RobotsPolicy = Pick<RobotsConfig, "disallow" | "contentSignal" | "directives">;
+export type RobotsPolicy = SiteRuntime["robots"];
 
 /** The graph and the site runtime one evaluation produces. */
 export interface AppGraph {
@@ -49,7 +48,8 @@ export interface PagegraphOptions {
   readonly ogImage?: OgImageResolver | undefined;
   /**
    * Whether this build's host may be indexed. A non-indexable build serves a
-   * disallow-all robots.txt with no Sitemap line. Defaults to `true`.
+   * disallow-all robots.txt with no Sitemap line; see `robots.crawlWhenNotIndexable`.
+   * Defaults to `true`.
    */
   readonly indexable?: boolean | undefined;
   readonly robots?:
@@ -60,6 +60,11 @@ export interface PagegraphOptions {
         readonly contentSignal?: string | undefined;
         /** Extra lines in the `User-agent: *` group on an indexable host. */
         readonly directives?: ReadonlyArray<string> | undefined;
+        /**
+         * On a non-indexable host, allow crawling so its `noindex` can be read. The app must send
+         * that `noindex` itself. Defaults to disallowing everything.
+         */
+        readonly crawlWhenNotIndexable?: boolean | undefined;
       }
     | undefined;
   /**
@@ -79,16 +84,16 @@ export interface PagegraphOptions {
   /**
    * Route files (globs relative to the routes directory) never evaluated for the
    * graph: app surfaces that declare `staticData` but import server-runtime-only
-   * modules. Their paths stay out of the graph.
+   * modules. Their paths stay out of the graph, and the coverage gate skips them.
    */
   readonly exclude?: ReadonlyArray<string> | undefined;
   /** Relative to the Vite root. Defaults to `src/routes`. */
   readonly routesDirectory?: string | undefined;
   /**
-   * Generate the route-config module and enforce per-group SEO coverage. Its
+   * Enforce SEO coverage and generate the route-config module. Its
    * robots exclusions join `robots.disallow`.
    */
-  readonly routeConfig?: Omit<SeoRouteConfigOptions, "routesDirectory"> | undefined;
+  readonly routeConfig?: Omit<SeoRouteConfigOptions, "routesDirectory" | "exclude"> | undefined;
 }
 
 /** Imports a module through the `pagegraph` environment's module runner. */
@@ -228,6 +233,7 @@ export async function evaluateGraph(runner: GraphModuleRunner, plan: GraphPlan):
       disallow: [...new Set([...exclusions, ...(options.robots?.disallow ?? [])])].sort(),
       contentSignal: options.robots?.contentSignal,
       directives: options.robots?.directives,
+      crawlWhenNotIndexable: options.robots?.crawlWhenNotIndexable,
     },
   };
   let facts: Facts | undefined;

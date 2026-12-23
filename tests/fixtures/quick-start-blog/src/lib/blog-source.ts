@@ -5,10 +5,8 @@ export const blogSource = {
       url: "/blog/hello-world",
       data: {
         title: "Hello, world",
-        description: "The first post.",
+        description: "Why we started Example and what we plan to build next.",
         date: "2026-09-29",
-        related: ["/pricing"],
-        image: { url: "/og/pricing.png" },
       },
     },
   ],

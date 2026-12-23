@@ -11,6 +11,8 @@ import {
 } from "@tanstack/router-generator";
 import type { Plugin } from "vite";
 
+import { globToRegExp } from "../core/checks";
+
 /**
  * Derives a route-config module from the parsed TanStack route tree.
  *
@@ -26,7 +28,7 @@ import type { Plugin } from "vite";
  *   canonical runtime answer in the SEO graph.
  *
  * It also enforces that every page in `enforceCoverageIn` declares its SEO: a
- * page leaf missing both `staticData` and `head` fails dev startup and build.
+ * page missing both `staticData` and `head` fails dev startup and build.
  *
  * **Why we run our own Generator.** The parse must come from
  * `@tanstack/router-generator` itself — a second, hand-rolled scanner would
@@ -151,6 +153,12 @@ export function deriveRouteConfig(
   return { robotsExclusions, reservedSegments };
 }
 
+const LAYOUT_TYPES: ReadonlySet<RouteNode["_fsRouteType"]> = new Set([
+  "__root",
+  "layout",
+  "pathless_layout",
+]);
+
 /**
  * Every page in an enforced group must declare its search presence. A leaf that
  * passes neither `staticData` (from which the SEO graph reads `staticData.seo`)
@@ -160,15 +168,21 @@ export function findCoverageViolations(
   routeNodes: ReadonlyArray<RouteNode>,
   options: ResolvedOptions,
 ): Array<string> {
+  const { enforceCoverageIn } = options;
+  const excluded = options.exclude.map(globToRegExp);
+  const routePaths = new Set(routeNodes.map((node) => node.routePath));
   const violations: Array<string> = [];
   for (const node of routeNodes) {
-    const group = groupOf(node.filePath, options.enforceCoverageIn);
-    if (group === undefined || !isPageLeaf(node)) continue;
+    const group = enforceCoverageIn === "all" ? "" : groupOf(node.filePath, enforceCoverageIn);
+    if (group === undefined || !isPageLeaf(node) || LAYOUT_TYPES.has(node._fsRouteType)) continue;
+    // `posts.tsx` beside `posts.index.tsx` is their layout; the index is the page.
+    if (routePaths.has(`${node.routePath}/`)) continue;
+    if (excluded.some((pattern) => pattern.test(node.filePath))) continue;
 
     const props = node.createFileRouteProps;
     if (props?.has("staticData") || props?.has("head")) continue;
 
-    violations.push(`${node.filePath} (${group} page)`);
+    violations.push(group === "" ? node.filePath : `${node.filePath} (${group} page)`);
   }
   return violations;
 }
@@ -176,8 +190,9 @@ export function findCoverageViolations(
 export function coverageMessage(violations: ReadonlyArray<string>): string {
   return (
     `[${PLUGIN_NAME}] ${violations.length} page(s) declare neither staticData nor ` +
-    `head. Every page in an SEO-enforced route group must declare its SEO — add ` +
-    `staticData: { seo: ... } or a head() to each route:\n  - ${violations.join("\n  - ")}`
+    `head. Every page the coverage gate enforces must declare its SEO — add ` +
+    `staticData: { seo: ... } or a head() to each route, or list an app-only route in ` +
+    `pagegraph({ exclude }):\n  - ${violations.join("\n  - ")}`
   );
 }
 
@@ -198,6 +213,7 @@ function routeConfigGeneratorPlugin(options: ResolvedOptions): GeneratorPlugin {
   return {
     name: PLUGIN_NAME,
     init() {
+      if (outputPath === undefined) return;
       // The caller passes an explicit absolute output path, so a relocated routes
       // directory can never silently retarget the write. Guard the parent directory
       // here so a bad path fails at startup, not mid-watch.
@@ -210,6 +226,7 @@ function routeConfigGeneratorPlugin(options: ResolvedOptions): GeneratorPlugin {
     onRouteTreeChanged({ routeNodes }) {
       const violations = findCoverageViolations(routeNodes, options);
       if (violations.length > 0) throw new Error(coverageMessage(violations));
+      if (outputPath === undefined) return;
 
       const content = renderRouteConfig(deriveRouteConfig(routeNodes, options));
       const existing = existsSync(outputPath) ? readFileSync(outputPath, "utf8") : undefined;
@@ -293,12 +310,15 @@ export function inMemoryWriteFs(routeTreePath: string) {
 }
 
 export interface SeoRouteConfigOptions {
-  /** Absolute path the generated route-config module is written to. */
-  outputPath: string;
+  /** Absolute path the generated route-config module is written to. Omit to write none. */
+  outputPath?: string | undefined;
   /** Route groups whose page leaves form the public surface. Include the parens. */
-  publicGroups: ReadonlyArray<string>;
-  /** Route groups where every page leaf must declare `staticData` or `head`. */
-  enforceCoverageIn: ReadonlyArray<string>;
+  publicGroups?: ReadonlyArray<string> | undefined;
+  /**
+   * Route groups where every page must declare `staticData` or `head`, or `"all"` for every page
+   * in the routes directory, which is how a site without route groups turns the gate on.
+   */
+  enforceCoverageIn: "all" | ReadonlyArray<string>;
   /** Route groups whose page paths are disallowed in robots.txt (e.g. auth). */
   disallowGroups?: ReadonlyArray<string> | undefined;
   /** Public routes that live outside any group folder, so nothing discovers them. */
@@ -309,29 +329,33 @@ export interface SeoRouteConfigOptions {
   alwaysDisallow?: ReadonlyArray<string> | undefined;
   /** Routes directory, relative to the Vite root. Defaults to `src/routes`. */
   routesDirectory?: string | undefined;
+  /** Route files (globs relative to the routes directory) the coverage gate skips. */
+  exclude?: ReadonlyArray<string> | undefined;
 }
 
 export interface ResolvedOptions {
-  outputPath: string;
+  outputPath: string | undefined;
   publicGroups: ReadonlyArray<string>;
-  enforceCoverageIn: ReadonlyArray<string>;
+  enforceCoverageIn: "all" | ReadonlyArray<string>;
   disallowGroups: ReadonlyArray<string>;
   extraPublicRoutes: ReadonlyArray<string>;
   reservedExtras: ReadonlyArray<string>;
   alwaysDisallow: ReadonlyArray<string>;
   routesDirectory: string;
+  exclude: ReadonlyArray<string>;
 }
 
 export function resolveOptions(options: SeoRouteConfigOptions): ResolvedOptions {
   return {
     outputPath: options.outputPath,
-    publicGroups: options.publicGroups,
+    publicGroups: options.publicGroups ?? [],
     enforceCoverageIn: options.enforceCoverageIn,
     disallowGroups: options.disallowGroups ?? [],
     extraPublicRoutes: options.extraPublicRoutes ?? [],
     reservedExtras: options.reservedExtras ?? [],
     alwaysDisallow: options.alwaysDisallow ?? [],
     routesDirectory: options.routesDirectory ?? "src/routes",
+    exclude: options.exclude ?? [],
   };
 }
 

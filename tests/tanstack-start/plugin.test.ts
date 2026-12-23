@@ -1,9 +1,17 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { createBuilder, createServer, type RunnableDevEnvironment } from "vite";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { renderRobots } from "../../src/core/projections";
 import { pageHeads } from "../../src/core/page-heads";
@@ -41,6 +49,30 @@ describe("evaluateAppGraph", () => {
     } finally {
       await loaded.dispose();
     }
+  });
+
+  it("lets crawlers read a preview's noindex when asked, without listing a sitemap", async () => {
+    await withFixtureCopy(
+      (root) => {
+        const config = join(root, "vite.config.ts");
+        writeFileSync(
+          config,
+          readFileSync(config, "utf8").replace(
+            'robots: { disallow: ["/app"],',
+            'robots: { disallow: ["/app"], crawlWhenNotIndexable: true,',
+          ),
+        );
+      },
+      async (root) => {
+        const robots = async (command: "serve" | "build") => {
+          const { graph, site } = await tanstackStartGraph({ root, command })();
+          return renderRobots(graph, { ...site, ...site.robots });
+        };
+        expect(await robots("serve")).toBe("User-agent: *\nAllow: /\nDisallow: /app\n");
+        // An indexable build is unaffected.
+        expect(await robots("build")).toContain("Sitemap: https://example.com/sitemap.xml");
+      },
+    );
   });
 
   it("uses built site identity and defaults indexability to true when omitted", async () => {
@@ -146,6 +178,85 @@ ${readFileSync(route, "utf8")}`,
       );
     },
   );
+
+  it("defaults NODE_ENV as Vite does for the command, for the config file and the routes", async () => {
+    vi.stubEnv("NODE_ENV", undefined);
+    try {
+      await withFixtureCopy(
+        (root) => {
+          const config = join(root, "vite.config.ts");
+          writeFileSync(
+            config,
+            readFileSync(config, "utf8").replace(
+              'indexable: command === "build"',
+              'indexable: process.env.NODE_ENV === "production"',
+            ),
+          );
+          const collections = join(root, "src/collections.ts");
+          writeFileSync(
+            collections,
+            `${readFileSync(collections, "utf8")}\nif (import.meta.env.PROD !== (process.env.NODE_ENV === "production")) throw new Error("PROD disagrees with NODE_ENV");\n`,
+          );
+        },
+        async (root) => {
+          for (const command of ["build", "serve"] as const) {
+            vi.stubEnv("NODE_ENV", undefined);
+            // oxlint-disable-next-line no-await-in-loop -- Both loads read one process.env.
+            const { site } = await tanstackStartGraph({ root, command })();
+            expect(site.indexable).toBe(command === "build");
+          }
+        },
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  // `test:artifact` covers `@cloudflare/vite-plugin` itself, whose config file only loads on Node.
+  it("leaves a finished build alone when a plugin clears the output of a new one", async () => {
+    await withFixtureCopy(
+      (root) => {
+        const config = join(root, "vite.config.ts");
+        writeFileSync(
+          config,
+          `import { rmSync, writeFileSync } from "node:fs";\n${readFileSync(config, "utf8").replace(
+            "plugins: [",
+            `plugins: [{
+        name: "clears-output-for-a-build",
+        configResolved(config) {
+          if (config.command === "build") rmSync(new URL("./dist", import.meta.url), { recursive: true, force: true });
+        },
+        buildStart() {
+          if (this.environment.config.command === "build") writeFileSync(new URL("./dist-started", import.meta.url), "");
+        },
+      },`,
+          )}`,
+        );
+      },
+      async (root) => {
+        const builder = await createBuilder({
+          root,
+          configFile: join(root, "vite.config.ts"),
+          logLevel: "error",
+        });
+        await builder.buildApp();
+        const files = () =>
+          readdirSync(root, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map((entry) => join(entry.parentPath, entry.name))
+            .filter((file) => !file.startsWith(join(root, "node_modules")))
+            .map((file) => `${file.slice(root.length + 1)} ${statSync(file).mtimeMs}`)
+            .sort();
+        rmSync(join(root, "dist-started"));
+        const built = files();
+        expect(built.some((file) => file.startsWith("dist/"))).toBe(true);
+
+        const loaded = await tanstackStartGraph({ root })();
+        expect(loaded.site.origin).toBe("https://example.com");
+        expect(files()).toEqual(built);
+      },
+    );
+  }, 60_000);
 
   it("names a route that cannot evaluate and how to exclude it", async () => {
     await withFixtureCopy(
@@ -281,6 +392,50 @@ describe("pagegraph() dev refresh", () => {
       },
     );
   }, 20_000);
+
+  it("adds and removes a page when a content file the collections glob appears and goes", async () => {
+    const post = (title: string) =>
+      `export default { url: "/blog/${title}", title: "${title}", description: "A post." };\n`;
+    await withFixtureCopy(
+      (root) => {
+        writeFileSync(join(root, "src/content/one.post.ts"), post("one"));
+        writeFileSync(
+          join(root, "src/collections.ts"),
+          `import { contentCollection } from "../../../../src/core/index";
+const posts = import.meta.glob("./content/*.post.ts", { eager: true, import: "default" });
+export const collections = () => [
+  contentCollection({ route: "/blog/$slug", source: "blog", pages: Object.values(posts), entry: (post) => post }),
+];
+`,
+        );
+      },
+      async (root) => {
+        const server = await createServer({
+          root,
+          configFile: join(root, "vite.config.ts"),
+          logLevel: "error",
+          server: { middlewareMode: true, ws: false },
+        });
+        try {
+          const ssr = server.environments.ssr as RunnableDevEnvironment;
+          const blogPages = async () => {
+            ssr.runner.clearCache();
+            const runtime = await ssr.runner.import("/src/server-entry.ts");
+            const { nodes } = (runtime["seoGraph"] as () => { nodes: Map<string, unknown> })();
+            return [...nodes.keys()].filter((path) => /^\/blog\/[a-z]/.test(path)).sort();
+          };
+          expect(await blogPages()).toEqual(["/blog/one"]);
+          const added = join(root, "src/content/two.post.ts");
+          writeFileSync(added, post("two"));
+          await expect.poll(blogPages, { timeout: 10_000 }).toEqual(["/blog/one", "/blog/two"]);
+          rmSync(added);
+          await expect.poll(blogPages, { timeout: 10_000 }).toEqual(["/blog/one"]);
+        } finally {
+          await server.close();
+        }
+      },
+    );
+  }, 60_000);
 });
 
 describe("pagegraph Markdown runtime configuration", () => {

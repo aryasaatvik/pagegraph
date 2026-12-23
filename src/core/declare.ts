@@ -32,9 +32,20 @@ export type PublicPath = Register extends { paths: infer P extends string } ? P 
 /** The consumer's page taxonomy. A label: nothing in the core branches on it. */
 export type SeoKind = Register extends { kinds: infer K extends string } ? K : string;
 
+/** The `<changefreq>` values the sitemap protocol defines. */
+export const CHANGE_FREQUENCIES = [
+  "always",
+  "hourly",
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
+  "never",
+] as const;
+
 export interface SitemapPolicy {
   priority: number;
-  changeFrequency: "weekly" | "monthly";
+  changeFrequency: (typeof CHANGE_FREQUENCIES)[number];
 }
 
 /** A question and answer the page shows and marks up as FAQPage. */
@@ -47,6 +58,9 @@ export interface SeoFaq {
 
 /** A top-level JSON-LD entity or graph ready to serialize into a script element. */
 export type JsonLdDocument = WithContext<Thing> | Graph;
+
+/** The schema.org types an article page can declare. */
+export type ArticleType = "Article" | "BlogPosting" | "NewsArticle";
 
 /** A consumer-owned social image, as an absolute URL or site-relative asset path. */
 export interface SeoImage {
@@ -81,6 +95,8 @@ export interface SeoPageHead {
         modifiedAt?: string | undefined;
         author?: { name: string; url?: string | undefined } | undefined;
         image?: string | undefined;
+        /** schema.org type of the generated JSON-LD. Defaults to `"Article"`. */
+        type?: ArticleType | undefined;
         tags?: ReadonlyArray<string> | undefined;
       }
     | undefined;

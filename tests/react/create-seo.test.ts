@@ -1,8 +1,14 @@
 import type { AnyRouteMatch } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
-import { buildSeoGraph, type OgImageNode, type RouteSeo } from "../../src/core";
-import { createSeo, defineJsonLd } from "../../src/react";
+import {
+  buildSeoGraph,
+  pageUrl,
+  renderSitemap,
+  type OgImageNode,
+  type RouteSeo,
+} from "../../src/core";
+import { createSeo, defineJsonLd, type SeoPageHead } from "../../src/react";
 
 const routeMatch = (pathname: string): AnyRouteMatch =>
   ({ id: pathname, pathname, staticData: {} }) as unknown as AnyRouteMatch;
@@ -341,5 +347,95 @@ describe("the Markdown twin link", () => {
   it("follows the graph: a layout's declaration covers its index route and no other child", () => {
     expect(linksOf(["/"], ["/docs", "source"], ["/docs/"])).toContainEqual(twin("/docs.md"));
     expect(linksOf(["/"], ["/docs", "source"], ["/docs/setup"])).toHaveLength(1);
+  });
+});
+
+describe("article pages", () => {
+  const site = {
+    name: "Example",
+    logo: "/logo.png",
+    publisherLogo: "/publisher.png",
+    defaultAuthor: { name: "Team" },
+  };
+  const organization = { description: "Example", sameAs: [] };
+  const match = {
+    ...routeMatch("/blog/post"),
+    staticData: { seo: { kind: "article", titleTemplate: "%s | Example Blog" } },
+  };
+  const article = (config: Parameters<typeof createSeo>[0], head: Partial<SeoPageHead> = {}) =>
+    createSeo(config)
+      .seoHead(
+        { match, matches: [match] },
+        {
+          title: "A post",
+          description: "About it.",
+          article: { publishedAt: "2026-09-01" },
+          ...head,
+        },
+      )
+      .meta.flatMap((tag) => (tag && "script:ld+json" in tag ? [tag["script:ld+json"]] : []))[0];
+
+  it("describes the post itself: no title suffix, and no image a site does not have", () => {
+    const post = article({ origin: "https://example.com", site, organization });
+    expect(post).toMatchObject({ "@type": "Article", headline: "A post" });
+    expect(post).not.toHaveProperty("image");
+  });
+
+  it("uses the declared type, social title and default image", () => {
+    const post = article(
+      {
+        origin: "https://example.com",
+        site: { ...site, defaultImage: "/blog.png" },
+        organization,
+      },
+      {
+        ogTitle: "A better post",
+        article: { publishedAt: "2026-09-01", type: "BlogPosting" },
+      },
+    );
+    expect(post).toMatchObject({
+      "@type": "BlogPosting",
+      headline: "A better post",
+      image: "https://example.com/blog.png",
+    });
+  });
+});
+
+describe("the home page URL", () => {
+  it("is the same in the canonical, og:url, sitemap and JSON-LD", () => {
+    const origin = "https://example.com";
+    const seo = createSeo({
+      origin,
+      site: {
+        name: "Example",
+        logo: "/logo.png",
+        publisherLogo: "/logo.png",
+        defaultAuthor: { name: "Team" },
+      },
+      organization: { description: "Example", sameAs: [] },
+    });
+    const match = routeMatch("/");
+    const head = seo.seoHead(
+      { match, matches: [match] },
+      { title: "Home", description: "The home page." },
+    );
+    const home = pageUrl(origin, "/");
+    expect(home).toBe("https://example.com/");
+    expect(head.links).toEqual([{ rel: "canonical", href: home }]);
+    expect(head.meta).toContainEqual({ property: "og:url", content: home });
+    expect(seo.generateOrganizationSchema()).toMatchObject({ url: home });
+    expect(seo.generateWebsiteSchema()).toMatchObject({ url: home });
+
+    const sitemap = { priority: 1, changeFrequency: "daily" } as const;
+    const graph = buildSeoGraph({
+      origin,
+      routeTree: {
+        options: {},
+        children: [{ options: { path: "/", staticData: { seo: { kind: "page", sitemap } } } }],
+      },
+    });
+    const xml = renderSitemap(graph, { origin, indexable: true });
+    expect(xml).toContain(`<loc>${home}</loc>`);
+    expect(xml).toContain("<changefreq>daily</changefreq>");
   });
 });

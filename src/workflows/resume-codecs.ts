@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { CHANGE_FREQUENCIES } from "../core/declare";
 import type { WorkflowFailureV2, WorkflowProgressV2, WorkflowRunV2 } from "./model";
 import { DecisionRecord } from "../decide/record";
 
@@ -196,7 +197,7 @@ const node = Schema.Struct({
         Schema.Literal(false),
         Schema.Struct({
           priority: Schema.Number,
-          changeFrequency: Schema.Literals(["weekly", "monthly"]),
+          changeFrequency: Schema.Literals(CHANGE_FREQUENCIES),
         }),
       ]),
     ),

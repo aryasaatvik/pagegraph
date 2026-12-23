@@ -351,9 +351,9 @@ describe("renderSitemap", () => {
     expect(sitemap).not.toContain("$slug");
   });
 
-  it("includes the homepage as the bare origin and the docs home", () => {
+  it("includes the homepage with its slash and the docs home", () => {
     const sitemap = renderSitemap(buildFixtureGraph(), { origin: ORIGIN, indexable: true });
-    expect(sitemap).toContain(`<loc>${ORIGIN}</loc>`);
+    expect(sitemap).toContain(`<loc>${ORIGIN}/</loc>`);
     expect(sitemap).toContain(`<loc>${ORIGIN}/docs</loc>`);
   });
 

@@ -1,11 +1,14 @@
 import { existsSync } from "node:fs";
-import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { cliRuntimes, root, runSuccessfully, serveAuditFixture, testedVersions } from "./consumer";
 
-/** The Start app a reader already has when they open the quick start. */
+/** A new Start app without route groups, images or SEO: what a reader has at the first step. */
 const existingApp = path.join(root, "tests/fixtures/quick-start-app");
+/** The blog a reader has when they follow the optional content step. */
+const existingBlog = path.join(root, "tests/fixtures/quick-start-blog");
+const collectionsFile = "src/lib/collections.ts";
 const existingDependencies = [
   "@tanstack/react-router",
   "@tanstack/react-start",
@@ -90,27 +93,54 @@ export const checkQuickStart = async (tarball: string, directory: string): Promi
     "src/routes/sitemap[.]xml.ts",
     robots.replaceAll("robotsTxt", "sitemapXml").replaceAll("/robots.txt", "/sitemap.xml"),
   );
-  for (const [file, code] of files) {
+  const write = async (file: string, code: string) => {
     const destination = path.join(directory, file);
-    // eslint-disable-next-line no-await-in-loop -- Files may share parent directories.
     await mkdir(path.dirname(destination), { recursive: true });
-    // eslint-disable-next-line no-await-in-loop
     await writeFile(destination, code);
-  }
+  };
+  const collections = files.get(collectionsFile);
+  if (collections === undefined)
+    throw new Error(`The quick start no longer has ${collectionsFile}`);
+  files.delete(collectionsFile);
+  await Promise.all([...files].map(([file, code]) => write(file, code)));
 
-  const env = { ...process.env, NODE_ENV: "production", DEPLOY_ENV: "production" };
+  // A reader has no DEPLOY_ENV set, so the first pass checks the site as a preview.
+  const { DEPLOY_ENV: _, ...reader } = process.env;
+  const production = { ...process.env, NODE_ENV: "production", DEPLOY_ENV: "production" };
   const bin = (name: string) => path.join(directory, "node_modules/.bin", name);
-  await runSuccessfully([bin("vite"), "build"], directory, { env });
-  await runSuccessfully([bin("tsc"), "--noEmit"], directory, { env });
   const cli = path.join(directory, "node_modules/pagegraph/dist/cli.js");
-  for (const runtime of cliRuntimes) {
-    const check = JSON.parse(
-      // eslint-disable-next-line no-await-in-loop -- Concurrent graph loads would share Vite's cache.
-      await runSuccessfully([runtime, cli, "check", "--json"], directory, { env }),
-    ) as { readonly ok: boolean };
-    if (!check.ok)
-      throw new Error(`pagegraph check on ${runtime} did not pass in the quick start app`);
-  }
+  /** Build, type-check and check the app, which must report only the images it does not have. */
+  const verify = async (env: NodeJS.ProcessEnv, withoutImage: ReadonlyArray<string>) => {
+    await runSuccessfully([bin("vite"), "build"], directory, { env });
+    await runSuccessfully([bin("tsc"), "--noEmit"], directory, { env });
+    for (const runtime of cliRuntimes) {
+      const check = JSON.parse(
+        // eslint-disable-next-line no-await-in-loop -- Concurrent graph loads would share Vite's cache.
+        await runSuccessfully([runtime, cli, "check", "--json"], directory, { env }),
+      ) as {
+        readonly ok: boolean;
+        readonly violations: ReadonlyArray<{ readonly rule: string; readonly path?: string }>;
+      };
+      const found = check.violations.map(({ rule, path: page }) => `${rule} ${page}`).toSorted();
+      const expected = withoutImage.map((page) => `missing-og-image ${page}`);
+      if (!check.ok || found.join() !== expected.join())
+        throw new Error(
+          `pagegraph check on ${runtime} did not pass as the quick start says: ${found.join(", ")}`,
+        );
+    }
+  };
+  await verify(reader, ["/pricing"]);
+
+  const vite = files.get("vite.config.ts") ?? "";
+  const withCollections = vite.replace(
+    "pagegraph({",
+    `pagegraph({\n      collections: "${collectionsFile}",`,
+  );
+  if (withCollections === vite) throw new Error("The quick start no longer registers pagegraph()");
+  await cp(existingBlog, directory, { recursive: true });
+  await write("vite.config.ts", withCollections);
+  await write(collectionsFile, collections);
+  await verify(production, ["/blog/hello-world", "/pricing"]);
 
   const served = await runSuccessfully(
     [
@@ -125,7 +155,7 @@ export const checkQuickStart = async (tarball: string, directory: string): Promi
       process.exit(0);`,
     ],
     directory,
-    { env },
+    { env: production },
   );
   for (const expected of [
     "Sitemap: https://example.com/sitemap.xml",
@@ -137,6 +167,73 @@ export const checkQuickStart = async (tarball: string, directory: string): Promi
     if (!served.includes(expected))
       throw new Error(`The quick start app did not serve ${expected}\n${served}`);
   }
+};
+
+/** Every file under a directory with its modification time. */
+const snapshot = async (directory: string): Promise<ReadonlyArray<string>> => {
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
+  const files = entries.filter((entry) => entry.isFile());
+  return (
+    await Promise.all(
+      files.map(async (entry) => {
+        const file = path.join(entry.parentPath, entry.name);
+        return `${path.relative(directory, file)} ${(await stat(file)).mtimeMs}`;
+      }),
+    )
+  ).toSorted();
+};
+
+/**
+ * Build the quick start app for Cloudflare, then check it: `check` must leave the output as it
+ * found it, since `build && check && deploy` ships that directory. Node only, because the plugin
+ * does not load `cloudflare.config.ts` on Bun.
+ */
+export const checkCloudflareOutput = async (directory: string): Promise<void> => {
+  const plugin = "@cloudflare/vite-plugin";
+  const { [plugin]: version } = await testedVersions([plugin]);
+  await runSuccessfully(
+    ["bun", "add", "--dev", "--ignore-scripts", `${plugin}@${version}`],
+    directory,
+  );
+  await writeFile(
+    path.join(directory, "src/worker.ts"),
+    'export { default } from "@tanstack/react-start/server-entry";\n',
+  );
+  await writeFile(
+    path.join(directory, "cloudflare.config.ts"),
+    'export default { worker: { name: "example", entrypoint: "./src/worker.ts", compatibilityDate: "2026-09-20" } };\n',
+  );
+  const config = path.join(directory, "vite.config.ts");
+  const vite = await readFile(config, "utf8");
+  await writeFile(
+    config,
+    `import { cloudflare } from "${plugin}";\n${vite.replace(
+      "plugins: [",
+      `plugins: [
+    cloudflare({
+      viteEnvironment: { name: "ssr" },
+      experimental: { newConfig: { cfBuildOutput: true, types: { generate: false } } },
+    }),`,
+    )}`,
+  );
+
+  const env = { ...process.env, NODE_ENV: "production", DEPLOY_ENV: "production" };
+  await runSuccessfully([path.join(directory, "node_modules/.bin/vite"), "build"], directory, {
+    env,
+  });
+  const output = path.join(directory, ".cloudflare/output");
+  const built = await snapshot(output);
+  if (built.length === 0) throw new Error("The Cloudflare build wrote no output");
+  await runSuccessfully(
+    ["node", path.join(directory, "node_modules/pagegraph/dist/cli.js"), "check"],
+    directory,
+    { env },
+  );
+  const checked = existsSync(output) ? await snapshot(output) : [];
+  if (checked.join("\n") !== built.join("\n"))
+    throw new Error(
+      `pagegraph check changed the Cloudflare build output: ${built.length} files became ${checked.length}`,
+    );
 };
 
 /** `pagegraph` installed alone audits any site: no Vite, no Start, no config. */

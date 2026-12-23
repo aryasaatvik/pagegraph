@@ -5,7 +5,12 @@ import type { RouteNode } from "@tanstack/router-generator";
 import { build } from "vite";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { deriveRouteConfig, resolveOptions, seoRouteConfig } from "../../src/vite/route-config";
+import {
+  deriveRouteConfig,
+  resolveOptions,
+  seoRouteConfig,
+  type SeoRouteConfigOptions,
+} from "../../src/vite/route-config";
 
 const page = (group: string, routePath: string): RouteNode =>
   ({
@@ -70,8 +75,8 @@ describe("coverage gate", () => {
     `import { createFileRoute } from "@tanstack/react-router";\nexport const Route = createFileRoute("${id}")({ ${options} });\n`;
   const declared = 'staticData: { seo: { kind: "page" } }, component: () => null';
 
-  /** Run a real `vite build` over a routes directory, enforcing coverage in `(marketing)`. */
-  const buildRoutes = async (routes: Record<string, string>) => {
+  /** Run a real `vite build` over a routes directory, by default enforcing `(marketing)`. */
+  const buildRoutes = async (routes: Record<string, string>, options?: SeoRouteConfigOptions) => {
     const root = mkdtempSync(join(import.meta.dirname, "../fixtures/.tmp-coverage-"));
     roots.push(root);
     const files = {
@@ -93,11 +98,13 @@ describe("coverage gate", () => {
       logLevel: "silent",
       build: { rolldownOptions: { input: join(root, "src/entry.js") } },
       plugins: [
-        seoRouteConfig({
-          outputPath,
-          publicGroups: ["(marketing)", "(app)"],
-          enforceCoverageIn: ["(marketing)"],
-        }),
+        seoRouteConfig(
+          options ?? {
+            outputPath,
+            publicGroups: ["(marketing)", "(app)"],
+            enforceCoverageIn: ["(marketing)"],
+          },
+        ),
       ],
     });
     return { result, outputPath };
@@ -130,5 +137,30 @@ describe("coverage gate", () => {
     });
     await result;
     expect(readFileSync(outputPath, "utf8")).toContain('"pricing"');
+  });
+
+  it('covers every page of a site without route groups when set to "all"', async () => {
+    const options = { enforceCoverageIn: "all", exclude: ["dashboard/**"] } as const;
+    const covered = {
+      "index.tsx": route("/", declared),
+      "_shell.tsx": route("/_shell", "component: () => null"),
+      "_shell.about.tsx": route("/_shell/about", declared),
+      // A layout: `/blog` renders its index route.
+      "blog.tsx": route("/blog", "component: () => null"),
+      "blog.index.tsx": route("/blog/", declared),
+      "robots[.]txt.ts": route("/robots.txt", "server: { handlers: {} }"),
+      "dashboard/settings.tsx": route("/dashboard/settings", "component: () => null"),
+    };
+    const { result, outputPath } = await buildRoutes(covered, options);
+    await result;
+    expect(existsSync(outputPath)).toBe(false);
+
+    const { result: missing } = await buildRoutes(
+      { ...covered, "pricing.tsx": route("/pricing", "component: () => null") },
+      options,
+    );
+    await expect(missing).rejects.toThrow(
+      /1 page\(s\) declare neither staticData nor head[\s\S]*\n {2}- pricing\.tsx/,
+    );
   });
 });

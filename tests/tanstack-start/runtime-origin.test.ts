@@ -26,6 +26,17 @@ const DISALLOW_ALL = "User-agent: *\nDisallow: /\n";
 const preview = "https://pr-7.preview.dev";
 const asked = { request: new Request(`${preview}/robots.txt`) };
 
+it("serves a crawlable robots.txt on a preview origin that asks for it", async () => {
+  Object.assign(runtime.site.robots, { crawlWhenNotIndexable: true });
+  try {
+    expect(await robotsTxt({ origin: preview }).text()).toBe(
+      "User-agent: *\nAllow: /\nDisallow: /app\n",
+    );
+  } finally {
+    Object.assign(runtime.site.robots, { crawlWhenNotIndexable: undefined });
+  }
+});
+
 describe("an indexable build", () => {
   beforeEach(() => {
     runtime.site.indexable = true;

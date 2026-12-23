@@ -201,11 +201,18 @@ class ReplacementProgress {
 
   add(translations: ReadonlyMap<string, string>): void {
     Object.assign(this.#done, Object.fromEntries(translations));
-    replaceFile(this.#file, JSON.stringify({ instructions: this.#instructions, done: this.#done }));
+    this.#write();
   }
 
-  finish(): void {
-    rmSync(this.#file, { force: true });
+  /** Forget the messages of a completed run. An unfinished one on other pages keeps its own. */
+  finish(ids: ReadonlyArray<string>): void {
+    for (const id of ids) delete this.#done[id];
+    if (Object.keys(this.#done).length === 0) rmSync(this.#file, { force: true });
+    else this.#write();
+  }
+
+  #write(): void {
+    replaceFile(this.#file, JSON.stringify({ instructions: this.#instructions, done: this.#done }));
   }
 }
 
@@ -393,8 +400,13 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
             }),
           });
     if ("stopped" in run) stopped ??= run.stopped;
-    if (flags.replaceUnreviewed && stopped === undefined) progress.finish();
     const after = yield* cliOperation(() => readLocale(root, language));
+    if (flags.replaceUnreviewed && stopped === undefined && run.rejected.length === 0)
+      progress.finish(
+        Object.entries(after.messages).flatMap(([id, message]) =>
+          message.pages.some((page) => pages.includes(page)) ? [id] : [],
+        ),
+      );
     const gaps = localeGaps(after).filter((gap) => gap.pages.some((page) => pages.includes(page)));
     const unreviewed = gaps.filter(({ reason }) => reason === "unreviewed").length;
     results.push({

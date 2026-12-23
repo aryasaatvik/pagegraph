@@ -75,6 +75,10 @@ const pluralProblem = (language: string, translation: string): string | undefine
   return visit(parseMessage(translation));
 };
 
+/** The spaces around a message separate it from what the page shows beside it. */
+const withEdgesOf = (source: string, translation: string): string =>
+  `${/^\s*/.exec(source)?.[0] ?? ""}${translation.trim()}${/\s*$/.exec(source)?.[0] ?? ""}`;
+
 const checkReply = (
   language: string,
   pending: ReadonlyArray<PendingMessage>,
@@ -87,7 +91,8 @@ const checkReply = (
   const rejections = new Map<string, Rejection>();
   for (const [index, { id, source }] of pending.entries()) {
     const answers = reply.translations.filter((answer) => answer.id === String(index + 1));
-    const translation = answers[0]?.translation.trim() ?? "";
+    const answer = answers[0]?.translation ?? "";
+    const translation = answer.trim() === "" ? "" : withEdgesOf(source, answer);
     const problem =
       answers.length > 1
         ? "the reply translated it twice"

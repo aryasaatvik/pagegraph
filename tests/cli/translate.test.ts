@@ -281,6 +281,14 @@ describe("pagegraph translate", { timeout: 60_000 }, () => {
     });
   });
 
+  it("keeps the spaces that separate a message from its neighbours", () => {
+    build({ "/pricing": ["Read ", " or ask"], "/about": about });
+    script({ answers: { "Read ": ["Lee"], " or ask": ["  o pregunta "] } });
+    expect(run(["translate", "--page", "/pricing"]).status).toBe(0);
+    expect(messages()["Read "]?.translation).toBe("Lee ");
+    expect(messages()[" or ask"]?.translation).toBe(" o pregunta");
+  });
+
   it("wants every plural branch the language has", () => {
     const source = "{n, plural, one {# icon} other {# icons}}";
     const partial = "{n, plural, one {# icono} other {# iconos}}";
@@ -412,6 +420,24 @@ describe("pagegraph translate", { timeout: 60_000 }, () => {
     // A new run starts over.
     run(["translate", "--replace-unreviewed"]);
     expect(asked()).toHaveLength(5);
+  });
+});
+
+describe("an unfinished --replace-unreviewed", { timeout: 60_000 }, () => {
+  it("asks only for what was rejected or not reached", () => {
+    run(["translate"]);
+    forgetCalls();
+    script({ answers: { "About us": ["{oops}"] } });
+    expect(run(["translate", "--replace-unreviewed"]).status).toBe(1);
+    // A finished run on another page leaves the rest of the progress alone.
+    forgetCalls();
+    script({});
+    change("Pricing", { translation: "Tarifas" });
+    expect(run(["translate", "--replace-unreviewed", "--page", "/pricing"]).status).toBe(0);
+    expect(asked()).toEqual(["Pricing"]);
+    forgetCalls();
+    expect(run(["translate", "--replace-unreviewed", "--page", "/about"]).status).toBe(0);
+    expect(asked()).toContain("About us");
   });
 });
 

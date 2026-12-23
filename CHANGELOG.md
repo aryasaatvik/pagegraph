@@ -1,3 +1,50 @@
+## pagegraph@0.22.0
+
+### Publish translated pages
+
+Set `languages: { default: "en", es: { status: "draft", pages: ["/pricing"] } }` in `pagegraph()`
+to preview Spanish at `/es/pricing`. Wrap your router with `localizeRouter` and your server handler
+with `withLanguages`. If you use `withMarkdown`, the wrappers work in either order.
+
+The build records messages in `pagegraph/locales/es.json` and lists missing translations.
+`<T>`, `<Title>` and static heads work unchanged. Use `useT` for strings, `translator` for dynamic
+heads, `Var` and `Plural` for runtime values, and `useLanguage` for `Intl` formatters.
+
+Draft pages serve `noindex` and show English where translations are missing. They have no
+Markdown twins and stay out of the sitemap and `llms.txt`. Once every translation is present,
+valid, current and approved, set `status: "live"` to publish. Otherwise the live build fails.
+
+Each live page has its own canonical URL, `hreflang` links and translated structured data.
+With `markdown: "rendered"`, the Spanish twin is available at `/es/pricing.md`.
+
+`pagegraph check` compares titles and descriptions within each language. Add `--site` to find
+one-sided `hreflang` links, drafts in the sitemap or alternates, and canonical URLs that point
+to another language.
+
+### Translate and review pages
+
+Run `pagegraph translate --dry-run` to estimate the cost of translating missing and changed copy.
+Set `OPENROUTER_API_KEY` and run `pagegraph translate` to use a model through OpenRouter.
+Limit spending with `--max-cost`. Set a style and glossary per language. For Spanish, use
+`languages.es.translate`.
+
+Compare each translation with the English using `pagegraph translate review`. Add `--meaning` to
+flag possible changes in meaning for closer review. This check approves nothing and blocks
+nothing. Its accuracy was measured only on Spanish.
+
+To approve the list, repeat the review command with `--approve` and the printed code.
+Approval copies `translation` into `reviewed`. If you edit either field so the texts differ,
+the translation needs review again.
+
+A translation is stale when the English has changed. On live pages, stale or unreviewed
+translations cause both the build and `pagegraph check` to fail. Run `pagegraph translate prune` to remove
+translations that no page uses.
+
+### `llms.txt` leaves out `noindex` pages
+
+`llms.txt` and `llms-full.txt` omit pages whose robots value is `noindex` or `none`, even when
+the route sets `llms`. You can still request the page's Markdown twin.
+
 ## pagegraph@0.21.0
 
 ### `pagegraph check` no longer deletes your Cloudflare build

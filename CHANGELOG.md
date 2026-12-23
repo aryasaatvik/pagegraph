@@ -1,3 +1,74 @@
+## pagegraph@0.20.0
+
+### Breaking change — replace `claimsRunOptions` with `claimsRuns`
+
+Update calls to `claimsRunOptions` to use `claimsRuns` and handle the array it returns.
+You get one run per distinct scope, the set of facts and context a rule needs.
+
+If your own `loadGraph` returns `pagegraph` settings, add `environment` to those settings.
+An environment is a way you build or run your app, such as a production build.
+Use a name like `build-production`.
+
+### Limit which questions PageGraph asks again
+
+By default, every rule sees every fact and all context. Use `claims.scopes` to list what each
+rule needs. You can now name policy texts in `claims.context` and select them by name.
+
+When a fact changes, PageGraph asks again for rules that include it and for all rules on sections
+that render it. If you omit a fact and the section doesn't render it, the model can't tell when
+the copy contradicts it.
+
+Upgrading reuses existing answers without model calls. To keep those answers when you first add
+scopes, leave copy, facts, context and rules unchanged. Run `pagegraph claims check` once and
+commit the result.
+
+### Remove unused answers
+
+`pagegraph claims check` now records the answers each environment uses in
+`.pagegraph/decisions/claims/usage/`. Commit these files with the answers. `pagegraph check` and
+`pagegraph claims check` report how many answers are unused.
+
+Before pruning, run `pagegraph claims check` in every environment with its own answers.
+Then run `pagegraph claims prune --environment build-production`, repeating `--environment` for
+each environment you checked.
+
+### Breaking change — replace `markdownRequest` with `withMarkdown`
+
+In your server entry, replace `(await markdownRequest(request, options)) ?? handler.fetch(request, options)`
+with `withMarkdown(handler).fetch(request, options)`. If you serve `.md` URLs yourself, move that
+code into the `fetch` method you pass to `withMarkdown`.
+
+### Serve Markdown at the page URL
+
+Wrap your Start handler with `withMarkdown` to serve a page's twin when the client prefers
+`text/markdown`. Browsers still get HTML. This works for both captured twins and
+`markdown: "source"` pages.
+
+```ts
+// src/server.ts
+import handler from "@tanstack/react-start/server-entry";
+import { env } from "cloudflare:workers";
+import { withMarkdown } from "pagegraph/tanstack-start/markdown";
+
+export default withMarkdown(handler, { assets: env.ASSETS });
+```
+
+On Cloudflare, list the pages that have twins in `assets.run_worker_first`, for example
+`["/", "/pricing"]`. Without it, Cloudflare serves the prerendered HTML before your Worker runs.
+
+### Link to Markdown twins from HTML
+
+On routes that declare `staticData.markdown`, `createSeo` now adds
+`<link rel="alternate" type="text/markdown">` to the page head. Update any tests that expect
+only a canonical link.
+
+### Serve llms-full.txt
+
+Use `llmsFullTxt()` from `pagegraph/tanstack-start/server` to include the full text of pages
+listed in llms.txt. By default, it includes up to 5 MB of page text and links to the remaining
+pages. Set `maxBytes` to change the limit. Prerender the route to avoid reading twins on every
+request.
+
 ## pagegraph@0.19.0
 
 ### Install PageGraph with `bun add pagegraph`

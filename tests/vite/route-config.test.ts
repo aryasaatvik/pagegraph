@@ -1,7 +1,11 @@
-import type { RouteNode } from "@tanstack/router-generator";
-import { describe, expect, it } from "vitest";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
-import { deriveRouteConfig, resolveOptions } from "../../src/vite/route-config";
+import type { RouteNode } from "@tanstack/router-generator";
+import { build } from "vite";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { deriveRouteConfig, resolveOptions, seoRouteConfig } from "../../src/vite/route-config";
 
 const page = (group: string, routePath: string): RouteNode =>
   ({
@@ -53,5 +57,78 @@ describe("robotsExclusions", () => {
 
   it("fails loudly for a root-level dynamic route", () => {
     expect(() => exclusions(["/$slug"])).toThrow(/cannot be disallowed in robots\.txt/);
+  });
+});
+
+describe("coverage gate", () => {
+  const roots: Array<string> = [];
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  });
+
+  const route = (id: string, options: string) =>
+    `import { createFileRoute } from "@tanstack/react-router";\nexport const Route = createFileRoute("${id}")({ ${options} });\n`;
+  const declared = 'staticData: { seo: { kind: "page" } }, component: () => null';
+
+  /** Run a real `vite build` over a routes directory, enforcing coverage in `(marketing)`. */
+  const buildRoutes = async (routes: Record<string, string>) => {
+    const root = mkdtempSync(join(import.meta.dirname, "../fixtures/.tmp-coverage-"));
+    roots.push(root);
+    const files = {
+      "src/entry.js": "export default 1;\n",
+      "src/routes/__root.tsx":
+        'import { createRootRoute } from "@tanstack/react-router";\nexport const Route = createRootRoute();\n',
+      ...Object.fromEntries(
+        Object.entries(routes).map(([file, code]) => [`src/routes/${file}`, code]),
+      ),
+    };
+    for (const [file, code] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), code);
+    }
+    const outputPath = join(root, "src/route-config.ts");
+    const result = build({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      build: { rolldownOptions: { input: join(root, "src/entry.js") } },
+      plugins: [
+        seoRouteConfig({
+          outputPath,
+          publicGroups: ["(marketing)", "(app)"],
+          enforceCoverageIn: ["(marketing)"],
+        }),
+      ],
+    });
+    return { result, outputPath };
+  };
+
+  it("fails the build and names every page that declares neither staticData nor head", async () => {
+    const { result, outputPath } = await buildRoutes({
+      "(marketing)/pricing.tsx": route("/(marketing)/pricing", declared),
+      "(marketing)/about.tsx": route("/(marketing)/about", "component: () => null"),
+      "(marketing)/blog/$slug.tsx": route("/(marketing)/blog/$slug", "component: () => null"),
+    });
+    const message = await result.then(
+      () => "",
+      (cause: unknown) => String(cause),
+    );
+    expect(message).toContain("2 page(s) declare neither staticData nor head");
+    expect(message).toContain("(marketing)/about.tsx ((marketing) page)");
+    expect(message).toContain("(marketing)/blog/$slug.tsx ((marketing) page)");
+    expect(message).not.toContain("pricing.tsx");
+    expect(existsSync(outputPath)).toBe(false);
+  });
+
+  it("accepts staticData or head, and ignores layouts, server routes and other groups", async () => {
+    const { result, outputPath } = await buildRoutes({
+      "(marketing)/route.tsx": route("/(marketing)", "component: () => null"),
+      "(marketing)/pricing.tsx": route("/(marketing)/pricing", declared),
+      "(marketing)/live.tsx": route("/(marketing)/live", "head: () => ({ meta: [] })"),
+      "(marketing)/feed[.]xml.ts": route("/(marketing)/feed.xml", "server: { handlers: {} }"),
+      "(app)/dashboard.tsx": route("/(app)/dashboard", "component: () => null"),
+    });
+    await result;
+    expect(readFileSync(outputPath, "utf8")).toContain('"pricing"');
   });
 });

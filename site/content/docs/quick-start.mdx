@@ -39,7 +39,6 @@ const site = createSeo({
     sameAs: ["https://github.com/example"],
     contactPoint: { contactType: "support", email: "hi@example.com" },
   },
-  website: { searchPath: "/docs?q={search_term_string}" },
 });
 
 export const seo = site; // seo.head for static routes
@@ -154,6 +153,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { robotsTxt } from "pagegraph/tanstack-start/server";
 
 export const Route = createFileRoute("/robots.txt")({ server: { handlers: { GET: robotsTxt } } });
+```
+
+You can pass `origin` to `robotsTxt`, `sitemapXml` and `llmsTxt` at runtime. If you pass a different origin from the configured one, `robotsTxt` disallows all crawlers unless you also pass `indexable: true`.
+
+```ts
+const GET = () => robotsTxt({ origin: env.PUBLIC_ORIGIN });
 ```
 
 ## 5. Gate CI

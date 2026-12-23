@@ -1,0 +1,3 @@
+# Removed with the setup for apps without TanStack Start; auditing still works on any website.
+/docs/guides/without-tanstack-start /docs/guides/audit 301
+/docs/guides/without-tanstack-start.md /docs/guides/audit.md 301

@@ -77,7 +77,7 @@ const CONFIG = (
 const node = (path, policy = {}, instance) => ({
   path,
   kind: "page",
-  head: { title: path, image: { url: "https://images.example.com/og.png" } },
+  head: { title: \`Example page \${path}\`, image: { url: "https://images.example.com/og.png" } },
   source: instance ? "blog" : "route",
   policy: { kind: "page", sitemap: SITEMAP, ...policy },
   ...(instance ? { instance } : {}),

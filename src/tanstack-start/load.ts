@@ -8,7 +8,14 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { decodeFacts, type Facts } from "../markdown/facts";
 
-import { createRunnableDevEnvironment, resolveConfig, type Plugin, type InlineConfig } from "vite";
+import {
+  createRunnableDevEnvironment,
+  isCSSRequest,
+  resolveConfig,
+  type InlineConfig,
+  type Plugin,
+  type ResolvedConfig,
+} from "vite";
 
 import type { LoadedSeoGraph, SeoGraphLoader } from "../config/graph-loader";
 import { withCleanStdout } from "./clean-stdout";
@@ -34,6 +41,34 @@ export interface EvaluateAppGraphOptions {
   readonly mode?: string | undefined;
 }
 
+/**
+ * Resolve asset imports to root-relative URLs. A `build` evaluation runs build plugins in a dev
+ * environment, where Vite's asset plugin reads `ModuleInfo.isEntry`, which that environment throws
+ * on. Merged after the app's plugins, so an app's own `pre` asset loader still wins.
+ */
+const assetUrls = (): Plugin => {
+  let isAsset: ResolvedConfig["assetsInclude"];
+  let root: string;
+  return {
+    name: "pagegraph:asset-urls",
+    enforce: "pre",
+    apply: "build",
+    configResolved(config) {
+      isAsset = config.assetsInclude;
+      root = config.root;
+    },
+    load: {
+      filter: { id: { exclude: [/^\0/, /[?&]raw\b/] } },
+      handler(id) {
+        const [file = id] = id.split("?");
+        if (!isAsset(file) && (!/[?&]url\b/.test(id) || isCSSRequest(file))) return;
+        const url = file.startsWith(`${root}/`) ? file.slice(root.length) : file;
+        return `export default ${JSON.stringify(url)};`;
+      },
+    },
+  };
+};
+
 /** Locate the config without overriding its authored root with an inline root. */
 const appConfig = (options: EvaluateAppGraphOptions): InlineConfig => ({
   configFile:
@@ -43,6 +78,10 @@ const appConfig = (options: EvaluateAppGraphOptions): InlineConfig => ({
       .find(existsSync) ??
     false,
   logLevel: "error",
+  // Outside a dev server only the graph environment starts, and Vite otherwise runs `buildStart`
+  // for the client alone. Vite's own CSS plugin sets up its state there, and content plugins
+  // generate their sources.
+  server: { perEnvironmentStartEndDuringDev: true },
   plugins: [
     {
       name: "pagegraph:loader-root",
@@ -51,6 +90,7 @@ const appConfig = (options: EvaluateAppGraphOptions): InlineConfig => ({
         config.root ??= options.root;
       },
     },
+    assetUrls(),
   ],
 });
 

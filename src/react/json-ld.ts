@@ -133,14 +133,18 @@ export function createJsonLd(config: SeoConfig): JsonLd {
     name: site.name,
     url: origin,
     publisher: jsonLdRef(organizationId),
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: absoluteUrl(origin, website.searchPath),
-      },
-      query: "required name=search_term_string",
-    },
+    ...(website?.searchPath === undefined
+      ? {}
+      : {
+          potentialAction: {
+            "@type": "SearchAction" as const,
+            target: {
+              "@type": "EntryPoint" as const,
+              urlTemplate: absoluteUrl(origin, website.searchPath),
+            },
+            query: "required name=search_term_string",
+          },
+        }),
   });
 
   const generateServiceSchema = (params: ServiceParams): WithContext<Service> => ({

@@ -72,7 +72,7 @@ describe("SEO audit page rules", () => {
         { kind: "page-head", status: 200 },
         {
           kind: "page-html",
-          status: 404,
+          status: 200,
           finalUrl: "https://example.test/docs",
           document: {
             title: "A descriptive documentation page title",
@@ -85,12 +85,56 @@ describe("SEO audit page rules", () => {
     );
 
     expect(findings).toEqual([
-      expect.objectContaining({ rule: "http-status", observed: 404 }),
       expect.objectContaining({
         rule: "canonical-mismatch",
         severity: "structural",
       }),
     ]);
+  });
+
+  it("reports a page it never received as that, without judging the page's metadata", () => {
+    const failures = (page: unknown) =>
+      evaluateRules(
+        pageRules,
+        observation([{ kind: "page-head", status: 200 }, page, { kind: "robots", status: 200 }]),
+        input(),
+      ).map(({ rule, severity, observed }) => ({ rule, severity, observed }));
+    const document = extractDocumentSignals(
+      "<!doctype html><title>Oops</title><body><p>Error</p></body>",
+      "text/html",
+      new URL("https://example.test/docs"),
+    );
+
+    expect(failures({ kind: "page-html", status: null, error: "socket hang up" })).toEqual([
+      { rule: "fetch-failed", severity: "structural", observed: "socket hang up" },
+    ]);
+    expect(failures({ kind: "page-html", status: 403, error: null, document })).toEqual([
+      { rule: "fetch-blocked", severity: "structural", observed: 403 },
+    ]);
+    expect(failures({ kind: "page-html", status: 500, error: null, document })).toEqual([
+      { rule: "http-status", severity: "structural", observed: 500 },
+    ]);
+  });
+
+  it("measures and compares text with its HTML entities decoded", () => {
+    const title =
+      "Teams &amp; roles: who can&#x27;t invite others &mdash; Example &quot;Docs&quot;";
+    const document = extractDocumentSignals(
+      `<!doctype html><html><head><title>${title}</title><meta name="description" content="${"&#39;".repeat(60)}"><link rel="canonical" href="https://example.test/docs?a=1&amp;b=2"></head><body><main><h1>Teams &amp; roles</h1></main></body></html>`,
+      "text/html",
+      new URL("https://example.test/docs"),
+    );
+    expect(document.title).toBe('Teams & roles: who can\'t invite others — Example "Docs"');
+    expect(document.description).toBe("'".repeat(60));
+
+    const finalUrl = "https://example.test/docs?a=1&b=2";
+    expect(
+      evaluateRules(
+        pageRules,
+        observation([{ kind: "page-html", status: 200, finalUrl, document }]),
+        input(),
+      ),
+    ).toEqual([]);
   });
 
   it("accepts nested document/head evidence and honors policy opt-outs", () => {

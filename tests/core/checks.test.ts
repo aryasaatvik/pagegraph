@@ -23,7 +23,7 @@ const routeNode = (path: string, policy: Partial<RouteSeo> & { kind: SeoKind }):
   path,
   kind: policy.kind,
   source: "route",
-  head: { title: path, image: { url: "https://images.example.com/og.png" } },
+  head: { title: `Example page ${path}`, image: { url: "https://images.example.com/og.png" } },
   policy,
 });
 
@@ -187,6 +187,63 @@ describe("checkGraph — editorial rules", () => {
   });
 });
 
+describe("checkGraph — titles and descriptions of ordinary routes", () => {
+  const declared = (
+    path: string,
+    head: { title: string; description?: string },
+    policy: Partial<RouteSeo> = {},
+  ): SeoNode => ({ ...routeNode(path, { kind: "page", ...policy }), head });
+  const findings = (...nodes: Array<SeoNode>) =>
+    checkGraph(graphOf(nodes)).map(({ rule, path, severity }) => [rule, path, severity]);
+
+  it("warns about a declared head that is too long, too short or reused", () => {
+    const description = "y".repeat(80);
+    expect(
+      findings(
+        declared("/long", { title: "x".repeat(71), description: "x".repeat(161) }),
+        declared("/short", { title: "Short", description: "too short" }),
+        declared("/pricing", { title: "Pricing | Example", description }),
+        declared("/plans", { title: "Pricing | Example", description }),
+      ),
+    ).toEqual([
+      ["duplicate-title", "/pricing", "editorial"],
+      ["duplicate-title", "/plans", "editorial"],
+      ["duplicate-description", "/pricing", "editorial"],
+      ["duplicate-description", "/plans", "editorial"],
+      ["title-length", "/long", "editorial"],
+      ["title-length", "/short", "editorial"],
+      ["description-length", "/long", "editorial"],
+      ["description-length", "/short", "editorial"],
+    ]);
+  });
+
+  it("compares a route with a collection page by the full title each one renders", () => {
+    const post = instanceNode("/blog/pricing", { title: "Pricing", description: "z".repeat(80) });
+    expect(
+      findings(declared("/pricing", { title: "Pricing | Example" }), {
+        ...post,
+        head: { title: "Pricing | Example" },
+      }),
+    ).toEqual([
+      ["duplicate-title", "/pricing", "editorial"],
+      ["duplicate-title", "/blog/pricing", "editorial"],
+    ]);
+  });
+
+  it("skips a head search never shows, and a route that computes its own", () => {
+    const head = { title: "Same", description: "short" };
+    const computed: SeoNode = { ...routeNode("/live", { kind: "page" }), head: undefined };
+    expect(
+      findings(
+        declared("/login", head, { robots: "noindex, follow" }),
+        declared("/old", head, { redirectTo: "/login" }),
+        declared("/blog/$slug", head),
+        computed,
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("checkGraph — exit classification", () => {
   it("reports no violations and no structural failure on a clean graph", () => {
     const graph = graphOf(
@@ -196,7 +253,7 @@ describe("checkGraph — exit classification", () => {
           sitemap: { priority: 0.9, changeFrequency: "weekly" },
           link: { title: "Pricing", description: "Per-email pricing." },
         }),
-        instanceNode("/blog/a", { title: "Unique A", description: "a".repeat(90) }),
+        instanceNode("/blog/a", { title: "A unique title", description: "a".repeat(90) }),
       ],
       [],
     );

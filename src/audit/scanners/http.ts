@@ -9,6 +9,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 
 import { checkPageContent, extractPageContent } from "../../core/content";
+import { decodeEntities } from "../../core/html-entities";
 import { extractAnchors } from "../../core/links";
 import type { DocumentSignals, HttpProbe, ProbeKind, ProbeOptions, ProbeRequest } from "../model";
 import { networkHostname, pinnedLookup, resolveTargetUrl, type HostResolver } from "../network";
@@ -117,7 +118,8 @@ const responseHeaders = (headers: IncomingHttpHeaders): Readonly<Record<string, 
 
 const attribute = (tag: string, name: string): string | null => {
   const match = new RegExp(`${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
-  return match?.[1] ?? match?.[2] ?? match?.[3] ?? null;
+  const value = match?.[1] ?? match?.[2] ?? match?.[3];
+  return value === undefined ? null : decodeEntities(value);
 };
 
 const metaContent = (html: string, key: "description" | "robots"): string | null => {
@@ -163,7 +165,10 @@ export const extractDocumentSignals = (
     }
   }
   return {
-    title: titleMatch?.[1]?.replace(/\s+/g, " ").trim() ?? null,
+    title:
+      titleMatch?.[1] === undefined
+        ? null
+        : decodeEntities(titleMatch[1]).replace(/\s+/g, " ").trim(),
     description: isHtml ? metaContent(body, "description") : null,
     canonicalUrl: isHtml ? canonicalUrl(body) : null,
     robots: isHtml ? metaContent(body, "robots") : null,

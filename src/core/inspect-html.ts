@@ -22,6 +22,8 @@
  * schema is also blocking.
  */
 
+import { decodeEntities } from "./html-entities";
+
 export interface JsonLdReport {
   type: string;
   valid: boolean;
@@ -40,18 +42,6 @@ export interface LiveHeadReport {
   jsonLd: Array<JsonLdReport>;
   issues: Array<string>;
 }
-
-const ENTITIES: Record<string, string> = {
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-  "&apos;": "'",
-};
-
-const decodeEntities = (value: string): string =>
-  value.replace(/&(?:amp|lt|gt|quot|#39|apos);/g, (match) => ENTITIES[match] ?? match);
 
 /** Pull double/single-quoted attributes off a single tag string. */
 const parseAttrs = (tag: string): Record<string, string> => {

@@ -3,6 +3,35 @@ import { describe, expect, it } from "vitest";
 import { inspectHtml } from "../../src/core/inspect-html";
 import { createSeo, defineJsonLd, extendJsonLd, jsonLdGraph, jsonLdRef } from "../../src/react";
 
+describe("WebSite JSON-LD", () => {
+  const config = {
+    origin: "https://example.com",
+    site: {
+      name: "Example",
+      logo: "/logo.png",
+      publisherLogo: "/publisher.png",
+      defaultImage: "/og.png",
+      defaultAuthor: { name: "Example Team" },
+    },
+    organization: { description: "Example description.", sameAs: [] },
+  };
+
+  it("declares a SearchAction only for a site with a search page", () => {
+    for (const website of [undefined, {}]) {
+      const schema = createSeo({ ...config, website }).generateWebsiteSchema();
+      expect(schema).toMatchObject({ "@type": "WebSite", url: "https://example.com" });
+      expect(schema).not.toHaveProperty("potentialAction");
+    }
+    const website = { searchPath: "/search?q={search_term_string}" };
+    expect(createSeo({ ...config, website }).generateWebsiteSchema()).toMatchObject({
+      potentialAction: {
+        "@type": "SearchAction",
+        target: { urlTemplate: "https://example.com/search?q={search_term_string}" },
+      },
+    });
+  });
+});
+
 describe("Organization JSON-LD", () => {
   it("renders optional legal identity and mailing address", () => {
     const seo = createSeo({

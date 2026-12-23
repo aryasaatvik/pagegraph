@@ -17,7 +17,7 @@ pagegraph audit https://example.com https://example.com/docs --json | jq
 pagegraph audit https://localhost:3000 --allow-private --probe-only
 ```
 
-The report keeps evidence and findings separate. Scanners collect observations, and pure rules classify structural failures and editorial quality issues. One failed scanner does not erase successful evidence from the others. JSON mode emits one versioned document on stdout, while diagnostics and artifact paths stay on stderr.
+The report keeps evidence and findings separate. Scanners collect observations, and pure rules classify structural failures and editorial quality issues. One failed scanner does not erase successful evidence from the others. A page that could not be fetched gets one `fetch-failed`, `fetch-blocked` or `http-status` finding, and its metadata is not judged. JSON mode emits one versioned document on stdout, while diagnostics and artifact paths stay on stderr.
 
 Use `--probe-only` when Lighthouse is unavailable or unnecessary. Install `lighthouse` as a dev dependency for performance evidence. Private and reserved destinations are rejected unless `--allow-private` is explicit. That flag is intended for local development and CI fixtures.
 

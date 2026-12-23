@@ -109,9 +109,9 @@ Structural (2):
       related edge from "/blog/first" points at "/pricing", which is not a node in the graph.
       fix: Update the related target on the "/blog/first" route, or restore "/pricing".
 
-Editorial (2): description-length warnings trimmed
+Editorial (6): description-length warnings trimmed
 
-2 structural, 2 editorial — structural violations fail the check.
+2 structural, 6 editorial — structural violations fail the check.
 ```
 
 exit 1. Two blog posts still link to a page that no longer exists.

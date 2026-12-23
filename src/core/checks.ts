@@ -11,10 +11,9 @@
  *    Reported as warnings; `pagegraph check` still exits 0 when only these are present.
  *
  * The graph only knows what declarations and frontmatter carry, so the rules are
- * scoped to that: per-node title/description live only on collection *instances*,
- * never on structural route nodes (whose head tags are composed at render time and
- * are not in the graph). Rules are data-driven and listed once in
- * {@link CHECK_RULES}.
+ * scoped to that: a collection instance and a route that declares a `head` have a
+ * title and description here, while a route that composes its head at request time
+ * has neither. Rules are data-driven and listed once in {@link CHECK_RULES}.
  */
 
 import type { SitemapPolicy } from "./declare";
@@ -77,28 +76,76 @@ interface CheckRule {
 const hasPositiveSitemap = (sitemap: SitemapPolicy | false | undefined): sitemap is SitemapPolicy =>
   sitemap !== undefined && sitemap !== false;
 
-/** Content and manifest instances carry page-level title/description. */
+/** Content and manifest instances must carry a title; a route may compute its own. */
 const isInstance = (node: SeoNode): boolean => node.source !== "route";
 
-/** Group instance nodes by a present, non-empty string field for duplicate detection. */
-const groupInstancesBy = (
+/** One page's search result as declared: its full title, after any template, and description. */
+interface SearchListing {
+  readonly path: string;
+  readonly title: string | undefined;
+  readonly description: string | undefined;
+}
+
+/**
+ * Every page whose title and description the graph knows. A route is left out when search never
+ * shows its declared head: a redirect, a noindex page, or a `$param` template.
+ */
+const searchListings = (graph: SeoGraph): ReadonlyArray<SearchListing> =>
+  [...graph.nodes.values()]
+    .filter(
+      (node) =>
+        isInstance(node) ||
+        (node.policy.redirectTo === undefined &&
+          !node.policy.robots?.includes("noindex") &&
+          !node.path.includes("$")),
+    )
+    .map((node) => ({
+      path: node.path,
+      title: (node.head?.title ?? node.instance?.title)?.trim() || undefined,
+      description: (node.head?.description ?? node.instance?.description)?.trim() || undefined,
+    }));
+
+/** Groups of two or more pages that share the same title or description. */
+const sharedListings = (
   graph: SeoGraph,
-  field: (node: SeoNode) => string | undefined,
-): Map<string, Array<SeoNode>> => {
-  const groups = new Map<string, Array<SeoNode>>();
-  for (const node of graph.nodes.values()) {
-    if (!isInstance(node)) continue;
-    const value = field(node)?.trim();
-    if (!value) continue;
-    const bucket = groups.get(value);
-    if (bucket) bucket.push(node);
-    else groups.set(value, [node]);
+  field: "title" | "description",
+): ReadonlyArray<readonly [value: string, listings: ReadonlyArray<SearchListing>]> => {
+  const groups = new Map<string, Array<SearchListing>>();
+  for (const listing of searchListings(graph)) {
+    const value = listing[field];
+    if (value === undefined) continue;
+    const group = groups.get(value);
+    if (group) group.push(listing);
+    else groups.set(value, [listing]);
   }
-  return groups;
+  return [...groups].filter(([, listings]) => listings.length > 1);
 };
 
-const DESCRIPTION_MAX = 160;
-const DESCRIPTION_MIN = 50;
+const lengthFindings = (
+  graph: SeoGraph,
+  field: "title" | "description",
+  { min, max }: { readonly min: number; readonly max: number },
+): ReadonlyArray<RawViolation> => {
+  const label = field === "title" ? "Title" : "Description";
+  return searchListings(graph).flatMap(({ path, [field]: value }) => {
+    if (value === undefined || (value.length >= min && value.length <= max)) return [];
+    return value.length > max
+      ? [
+          {
+            path,
+            message: `${label} is ${value.length} chars (max ${max}); it will be truncated in results.`,
+            fix: `Trim the ${field} to ${max} characters or fewer.`,
+          },
+        ]
+      : [
+          {
+            path,
+            message: `${label} is ${value.length} chars (min ${min}); it reads as thin.`,
+            fix: `Expand the ${field} to at least ${min} characters.`,
+          },
+        ];
+  });
+};
 
 /**
  * Every check, in one place. `checkGraph` runs them in order and stamps each
@@ -304,60 +351,36 @@ const CHECK_RULES: ReadonlyArray<CheckRule> = [
     name: "duplicate-title",
     severity: "editorial",
     evaluate: (graph) =>
-      [...groupInstancesBy(graph, (node) => node.instance?.title).entries()]
-        .filter(([, nodes]) => nodes.length > 1)
-        .flatMap(([title, nodes]) =>
-          nodes.map((node) => ({
-            path: node.path,
-            message: `Title "${title}" is shared by ${nodes.length} pages.`,
-            fix: "Give each page a distinct title.",
-          })),
-        ),
+      sharedListings(graph, "title").flatMap(([title, listings]) =>
+        listings.map(({ path }) => ({
+          path,
+          message: `Title "${title}" is shared by ${listings.length} pages.`,
+          fix: "Give each page a distinct title.",
+        })),
+      ),
   },
   {
     name: "duplicate-description",
     severity: "editorial",
     evaluate: (graph) =>
-      [...groupInstancesBy(graph, (node) => node.instance?.description).entries()]
-        .filter(([, nodes]) => nodes.length > 1)
-        .flatMap(([, nodes]) =>
-          nodes.map((node) => ({
-            path: node.path,
-            message: `Description is shared by ${nodes.length} pages.`,
-            fix: "Write a distinct meta description for each page.",
-          })),
-        ),
+      sharedListings(graph, "description").flatMap(([, listings]) =>
+        listings.map(({ path }) => ({
+          path,
+          message: `Description is shared by ${listings.length} pages.`,
+          fix: "Write a distinct meta description for each page.",
+        })),
+      ),
   },
   {
-    // Meta descriptions outside ~50–160 chars either get truncated in SERPs or
-    // read as too thin.
+    // The same limits `pagegraph audit` applies to a served page.
+    name: "title-length",
+    severity: "editorial",
+    evaluate: (graph) => lengthFindings(graph, "title", { min: 10, max: 70 }),
+  },
+  {
     name: "description-length",
     severity: "editorial",
-    evaluate: (graph) =>
-      [...graph.nodes.values()].flatMap((node) => {
-        if (!isInstance(node)) return [];
-        const description = node.instance?.description?.trim();
-        if (!description) return [];
-        if (description.length > DESCRIPTION_MAX) {
-          return [
-            {
-              path: node.path,
-              message: `Description is ${description.length} chars (max ${DESCRIPTION_MAX}); it will be truncated in results.`,
-              fix: `Trim the description to ${DESCRIPTION_MAX} characters or fewer.`,
-            },
-          ];
-        }
-        if (description.length < DESCRIPTION_MIN) {
-          return [
-            {
-              path: node.path,
-              message: `Description is ${description.length} chars (min ${DESCRIPTION_MIN}); it reads as thin.`,
-              fix: `Expand the description to at least ${DESCRIPTION_MIN} characters.`,
-            },
-          ];
-        }
-        return [];
-      }),
+    evaluate: (graph) => lengthFindings(graph, "description", { min: 50, max: 160 }),
   },
 ];
 

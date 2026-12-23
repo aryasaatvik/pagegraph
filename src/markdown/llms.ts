@@ -10,7 +10,12 @@ export function llmsSection(path: string): string {
     ? "Pages"
     : segment.replaceAll("-", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
-export function llmsMarkdown(pages: ReadonlyArray<LlmsPage>, site: string): string {
+/** Grouped links to each page's Markdown twin; root-relative when `site` is omitted. */
+export function llmsMarkdown(pages: ReadonlyArray<LlmsPage>, site?: string): string {
+  const twin = (path: string): string => {
+    const file = `${path === "/" ? "/index" : path}.md`;
+    return site === undefined ? file : new URL(file, site).href;
+  };
   const groups = new Map<string, Array<LlmsPage>>();
   for (const page of [...pages].sort((a, b) => a.document.path.localeCompare(b.document.path))) {
     const group = page.llms ?? llmsSection(page.document.path);
@@ -22,7 +27,7 @@ export function llmsMarkdown(pages: ReadonlyArray<LlmsPage>, site: string): stri
     .sort(([a], [b]) => a.localeCompare(b))
     .map(
       ([group, entries]) =>
-        `## ${group}\n\n${entries.map(({ document }) => `- [${document.title.replaceAll("]", "\\]")}](${new URL(`${document.path === "/" ? "/index" : document.path}.md`, site).href}): ${document.description.replace(/\s+/g, " ")}`).join("\n")}\n`,
+        `## ${group}\n\n${entries.map(({ document }) => `- [${document.title.replaceAll("]", "\\]")}](${twin(document.path)}): ${document.description.replace(/\s+/g, " ")}`).join("\n")}\n`,
     )
     .join("\n");
 }

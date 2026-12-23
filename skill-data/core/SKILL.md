@@ -39,7 +39,7 @@ const site = createSeo({
     sameAs: [],
     contactPoint: { contactType: "support", email: "support@example.com" },
   },
-  website: { searchPath: "/search?q={search_term_string}" },
+  website: { searchPath: "/search?q={search_term_string}" }, // omit without a search page
 });
 
 export const seo = site; // seo.head for static routes
@@ -152,7 +152,7 @@ export default defineConfig({
 
 - The graph evaluates every route file that declares `staticData` in a Node environment named `pagegraph`, never `routeTree.gen.ts`. A route that imports a server-runtime-only module (`cloudflare:workers`) fails with its file name; if it is an app surface rather than a public page, add it to `exclude` (route-file globs relative to `src/routes`).
 - `routeConfig` is the coverage gate: dev and `vite build` fail when a page leaf in an enforced group has neither `staticData` nor `head`. Its `robotsExclusions` join `robots.disallow`.
-- `indexable: false` (previews, local) serves a disallow-all robots.txt with no Sitemap line.
+- `indexable: false` (previews, local) serves a disallow-all robots.txt with no Sitemap line. For an origin known only at runtime, call `robotsTxt({ origin })`, `sitemapXml({ origin })` or `llmsTxt({ origin })`.
 
 **6. Serve robots.txt and sitemap.xml.** They are routes, because their output depends on the deployment.
 

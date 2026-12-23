@@ -32,10 +32,13 @@ These rules run on the declared graph with `pagegraph check`.
 | `robots-blocks-sitemap-url`     | structural | A published URL the rendered `robots.txt` disallows for `User-agent: *`                    |
 | `duplicate-title`               | editorial  | A title shared by several pages                                                            |
 | `duplicate-description`         | editorial  | A description shared by several pages                                                      |
+| `title-length`                  | editorial  | A title over 70 or under 10 characters                                                     |
 | `description-length`            | editorial  | A description over 160 or under 50 characters                                              |
 | `stale-page`                    | editorial  | A sitemap-eligible page older than the `freshness` policy                                  |
 
 Dates (`publishedAt`, `modifiedAt`, a route's `modifiedAt`) become the sitemap's `<lastmod>`, so `invalid-date` rejects any other form than ISO 8601. Use `2026-09-29`, or a date-time with an offset.
+
+The title and description rules cover collection instances and every route that declares a `head`, except redirects, `noindex` routes and `$param` templates.
 
 ### missing-og-image
 

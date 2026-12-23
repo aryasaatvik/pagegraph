@@ -59,7 +59,6 @@ const site = createSeo({
     sameAs: ["https://github.com/example"],
     contactPoint: { contactType: "support", email: "hi@example.com" },
   },
-  website: { searchPath: "/docs?q={search_term_string}" },
 });
 
 export const seo = site; // seo.head for static routes
@@ -179,6 +178,14 @@ import { robotsTxt } from "pagegraph/tanstack-start/server";
 export const Route = createFileRoute("/robots.txt")({ server: { handlers: { GET: robotsTxt } } });
 ```
 
+You can pass `origin` to `robotsTxt`, `sitemapXml` and `llmsTxt` at runtime.
+If you pass a different origin from the configured one, `robotsTxt` disallows all
+crawlers unless you also pass `indexable: true`.
+
+```ts
+const GET = () => robotsTxt({ origin: env.PUBLIC_ORIGIN });
+```
+
 **5. Gate CI.** The CLI reads the same graph through `pagegraph.config.ts`:
 
 ```ts
@@ -262,11 +269,12 @@ export default defineSeoConfig({
 
 ### Render robots.txt yourself
 
-`renderRobots` does not invent a Content-Signal. Pass `contentSignal` for
-the value (the plugin prefixes `Content-Signal: `), `directives` for extra
-group lines, and `transform` if you need to wrap or replace the whole file.
-Preview hosts (`indexable: false`) drop `contentSignal` and `directives`;
-`transform` still runs.
+To add a `Content-Signal` line, pass only its value as `contentSignal`. `renderRobots`
+adds the `Content-Signal: ` prefix and omits the line by default. Use `directives` for
+extra lines in the user-agent group and `transform` to wrap or replace the whole file.
+
+On preview hosts (`indexable: false`), `renderRobots` ignores `contentSignal` and
+`directives` but still runs `transform`.
 
 ## Authored pages
 
@@ -438,7 +446,8 @@ export const Route = createFileRoute("/llms.txt")({
 ```
 
 `llmsSection()` returns the generated section for custom composition. It includes rendered twins
-and explicitly grouped pages, using graph titles and descriptions and `markdown.origin`.
+and explicitly grouped pages, using graph titles and descriptions and `markdown.origin`. A build that
+is not indexable links to the host that asked instead, or root-relative when called without one.
 
 ## What runs where
 
@@ -775,7 +784,7 @@ severities:
   disallows for `User-agent: *` (`robots-blocks-sitemap-url`: every sitemap page,
   `/sitemap.xml`, and `/llms.txt` when the graph declares it).
 - **editorial** — quality smells, reported but non-failing: duplicate titles and
-  descriptions, descriptions longer than search results show, and pages older than the
+  descriptions, titles and descriptions too long or too short for search results, and pages older than the
   freshness policy.
 
 Each sitemap entry's `<lastmod>` is the page's last declared change: an
@@ -1212,7 +1221,8 @@ The report keeps evidence and findings separate: scanners collect observations;
 pure rules classify structural failures and editorial quality issues. One failed
 scanner does not erase successful evidence from the others. JSON mode emits one
 versioned document on stdout, while diagnostics and artifact paths stay on
-stderr.
+stderr. A page that could not be fetched gets one `fetch-failed`, `fetch-blocked` or `http-status`
+finding, and its metadata is not judged.
 
 Use `--probe-only` when Lighthouse is unavailable or unnecessary. Private and
 reserved destinations are rejected unless `--allow-private` is explicit; that

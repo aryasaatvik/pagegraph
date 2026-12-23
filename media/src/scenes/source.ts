@@ -108,8 +108,8 @@ export const graphEdges = [
 ] as const;
 
 /**
- * `pagegraph check` after the rename: its structural block and summary line, verbatim. The two
- * editorial warnings the fixture also reports (short blog descriptions) are trimmed on screen.
+ * `pagegraph check` after the rename: its structural block and summary line, verbatim. The six
+ * editorial warnings the fixture also reports (short descriptions) are trimmed on screen.
  */
 export const checkReport = {
   command: "pagegraph check",
@@ -121,8 +121,8 @@ export const checkReport = {
   ✗ [dead-edge]  /blog/first
       related edge from "/blog/first" points at "/pricing", which is not a node in the graph.
       fix: Update the related target on the "/blog/first" route, or restore "/pricing".`,
-  trimmed: "Editorial (2): description-length warnings trimmed",
-  summary: "2 structural, 2 editorial — structural violations fail the check.",
+  trimmed: "Editorial (6): description-length warnings trimmed",
+  summary: "2 structural, 6 editorial — structural violations fail the check.",
 } as const;
 
 /** The coverage gate's failure message prefix, from the plugin's route-config gate. */

@@ -165,7 +165,10 @@ export const auditCommand = Command.make("audit", {
       const http = report.results.filter((result) => result.scanner === "http");
       if (structural.length > 0 || http.every((result) => result.status === "error")) {
         return yield* new SeoCliError({
-          message: `${structural.length} structural finding(s); see the report above.`,
+          message:
+            structural.length > 0
+              ? `${structural.length} structural finding(s); see the report above.`
+              : "No page could be fetched; see the report above.",
         });
       }
     }),

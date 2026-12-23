@@ -4,29 +4,29 @@ packages:
     type: minor
 ---
 
-### Install PageGraph with one command, for TanStack Start only
+### Install PageGraph with `bun add pagegraph`
 
-`bun add pagegraph` is now the whole install for a TanStack Start app. The Vite plugin and the CLI
-bundle their own Effect, so an app needs no `effect`, and one that has it can pin its own version.
-`@tanstack/router-generator` is a regular dependency. The framework peers are optional, so
-`pagegraph --version` and `pagegraph audit <url>` run where neither Vite nor TanStack Start is
-installed.
+That's all a TanStack Start app needs. The Vite plugin and CLI bundle Effect, so your app can
+omit `effect` or pin its own version. PageGraph now installs `@tanstack/router-generator` as a
+regular dependency. Framework peers are optional, so you can run `pagegraph --version` and
+`pagegraph audit <url>` without Vite or TanStack Start.
 
-Remove `effect`, `@effect/platform-bun`, `@effect/ai-typesafe` and `@tanstack/router-generator` from
-an app that installed them only for PageGraph. `pagegraph/audit` and `pagegraph/claims` still need
-`effect`, because they exchange Effect values with your code. Their supported range widens from
-`^4.1.2` to `^4.0.6`.
+Remove `effect`, `@effect/platform-bun`, `@effect/ai-typesafe` and `@tanstack/router-generator`
+if you installed them only for PageGraph. Keep `effect` if you use `pagegraph/audit` or
+`pagegraph/claims`. Both exchange Effect values with your code and now accept `^4.0.6`
+(previously `^4.1.2`).
 
-### Remove the setup for apps without TanStack Start
+### Breaking change — PageGraph now supports only TanStack Start
 
-Breaking: PageGraph supports TanStack Start only. `pagegraph audit` still works on any website.
+You can still run `pagegraph audit` on any website.
 
-- `viteGraphLoader` and its `ViteGraphLoaderOptions` and `GraphLoaderInput` types are gone from
-  `pagegraph/config`. Register `pagegraph()` in `vite.config.ts` and use
-  `loadGraph: tanstackStartGraph({ root: import.meta.dirname })`, both from
-  `pagegraph/tanstack-start`.
-- The `pagegraph/vite` entry is gone. Move `seoRouteConfig(options)` to
-  `pagegraph({ origin, routeConfig: options })`; the options are the same, except that
-  `routesDirectory` moves up to `pagegraph()`.
-- A custom `loadGraph` receives the evaluation settings (`command`, `mode`) as its first argument.
-  It used to be the second, after an input that only `viteGraphLoader` read.
+- **Replace `viteGraphLoader`.** `pagegraph/config` no longer exports it or the types
+  `ViteGraphLoaderOptions` and `GraphLoaderInput`. Import `pagegraph` and `tanstackStartGraph`
+  from `pagegraph/tanstack-start`. Register `pagegraph()` in `vite.config.ts` and set
+  `loadGraph: tanstackStartGraph({ root: import.meta.dirname })` in your PageGraph config.
+- **Replace `pagegraph/vite`.** The entry point is gone. Replace `seoRouteConfig(options)`
+  with `pagegraph({ origin, routeConfig: options })`. Move `routesDirectory` to the top level
+  of `pagegraph()` and keep all other options in `routeConfig`.
+- **Update custom `loadGraph` functions.** Read the evaluation settings (`command`, `mode`)
+  from the first argument instead of the second. Only `viteGraphLoader` used the old first
+  argument.

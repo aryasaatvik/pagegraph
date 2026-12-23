@@ -81,7 +81,7 @@ const formatParseHint = (error: CliError.ShowHelp): string => {
  * Buffer stdout (`console.log`) so a parse error can suppress the help dump and
  * print a one-line hint to stderr instead. Successful runs flush the buffer as
  * their final act. The Vite loader temporarily re-points `console.log` to stderr
- * while it runs (see `vite-graph-loader.ts`), nested inside this override, so its
+ * while it runs (see `clean-stdout.ts`), nested inside this override, so its
  * noise never enters the buffer.
  */
 const withStdoutBuffer = <E, R>(program: Effect.Effect<void, E, R>) =>

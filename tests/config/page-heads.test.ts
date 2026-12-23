@@ -1,8 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { loadPageHeads, viteGraphLoader } from "../../src/config";
+import { loadPageHeads } from "../../src/config";
 import { pageHeads, selectPageHeadNodes } from "../../src/core";
 import type { SeoGraph, SeoNode } from "../../src/core/graph";
 
@@ -71,23 +68,5 @@ describe("page heads", () => {
       await loadPageHeads(async () => ({ graph: graph([node("/page")]), site, dispose })),
     ).toHaveLength(1);
     expect(dispose).toHaveBeenCalledOnce();
-  });
-  it("passes JSON input to a real Vite entry and preserves zero-argument exports", async () => {
-    const root = mkdtempSync(join(tmpdir(), "pagegraph-input-"));
-    writeFileSync(
-      join(root, "graph.js"),
-      `export function loadSeoGraph(input) { return { nodes: new Map([[input?.path ?? '/default', { path: input?.path ?? '/default', kind: 'page', source: 'route', policy: { kind: 'page', sitemap: false }, head: {title: 'Title', description: 'Description'} }]]), edges: [] }; }`,
-    );
-    try {
-      const loader = viteGraphLoader<{ path: string }>({ root, site, entry: "/graph.js" });
-      expect(await loadPageHeads(() => loader({ path: "/input" }))).toEqual([
-        { path: "/input", title: "Title", description: "Description" },
-      ]);
-      expect(
-        (await loadPageHeads(viteGraphLoader({ root, site, entry: "/graph.js" })))[0]?.path,
-      ).toBe("/default");
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
   });
 });

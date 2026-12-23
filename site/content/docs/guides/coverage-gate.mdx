@@ -9,17 +9,20 @@ The coverage gate parses your route tree and fails `vite build` when a page in a
 
 ## Turn on the gate
 
-`pagegraph({ routeConfig })` enables it in a TanStack Start app. In a Router-only app, use `seoRouteConfig` from `pagegraph/vite`. Both parse the route tree with `@tanstack/router-generator`, the same parser as the router.
+`pagegraph({ routeConfig })` enables it. It parses the route tree with `@tanstack/router-generator`, the same parser as the router.
 
 ```ts
 // vite.config.ts
-import { seoRouteConfig } from "pagegraph/vite";
+import { pagegraph } from "pagegraph/tanstack-start";
 
-seoRouteConfig({
-  outputPath: fileURLToPath(new URL("./lib/route-config.ts", import.meta.url)),
-  publicGroups: ["(marketing)", "(docs)"],
-  enforceCoverageIn: ["(marketing)", "(docs)"],
-  alwaysDisallow: ["/dashboard", "/api"],
+pagegraph({
+  origin: "https://example.com",
+  routeConfig: {
+    outputPath: fileURLToPath(new URL("./src/lib/route-config.ts", import.meta.url)),
+    publicGroups: ["(marketing)", "(docs)"],
+    enforceCoverageIn: ["(marketing)", "(docs)"],
+    alwaysDisallow: ["/dashboard", "/api"],
+  },
 });
 ```
 
@@ -27,7 +30,7 @@ seoRouteConfig({
 
 The gate also derives a small config module from the route tree:
 
-- `robotsExclusions`: the plugin adds them to `robots.txt`. A Router-only app feeds them to `renderRobots`.
+- `robotsExclusions`: the plugin adds them to `robots.txt`.
 - `reservedSegments`: top-level segments an app must not hand out as tenant or org slugs.
 
 ## Exclude groups from robots.txt

@@ -20,7 +20,7 @@ import {
   type SeoRouteNode,
 } from "../core/graph";
 import type { RobotsConfig } from "../core/projections";
-import type { SiteRuntime } from "../config/vite-graph-loader";
+import type { SiteRuntime } from "../config/graph-loader";
 import {
   deriveRouteConfig,
   resolveOptions,
@@ -85,8 +85,8 @@ export interface PagegraphOptions {
   /** Relative to the Vite root. Defaults to `src/routes`. */
   readonly routesDirectory?: string | undefined;
   /**
-   * Generate the route-config module and enforce per-group SEO coverage (the
-   * `seoRouteConfig` gate). Its robots exclusions join `robots.disallow`.
+   * Generate the route-config module and enforce per-group SEO coverage. Its
+   * robots exclusions join `robots.disallow`.
    */
   readonly routeConfig?: Omit<SeoRouteConfigOptions, "routesDirectory"> | undefined;
 }

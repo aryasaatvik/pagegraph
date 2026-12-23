@@ -29,8 +29,6 @@ Imported from `pagegraph/tanstack-start`.
 
 ### routeConfig
 
-The same options as `seoRouteConfig` from `pagegraph/vite`, without `routesDirectory`.
-
 | Option              | What it does                                                                    |
 | ------------------- | ------------------------------------------------------------------------------- |
 | `outputPath`        | Absolute path the generated route-config module is written to                   |
@@ -69,7 +67,7 @@ Imported from `pagegraph/config`, in `pagegraph.config.ts`.
 
 | Field        | What it does                                                                                                                              |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadGraph`  | How the CLI gets the graph. Required. Use `tanstackStartGraph({ root })` in a Start app, or `viteGraphLoader` otherwise                   |
+| `loadGraph`  | How the CLI gets the graph. Required. Use `tanstackStartGraph({ root })`                                                                  |
 | `coverage`   | `{ path, minInbound }[]`. Every sitemap-eligible page matching the glob needs `minInbound` incoming `related` edges                       |
 | `content`    | `{ minWords: { path, minWords }[] }`. Word-count floors per path glob for `check --site`; a page matching several rules meets the highest |
 | `freshness`  | `{ maxAgeDays }`. Turns older pages into `stale-page` findings                                                                            |
@@ -94,3 +92,20 @@ Imported from `pagegraph/config`, in `pagegraph.config.ts`.
 | `runsDirectory`         | Ignored run-artifact directory, relative to the project root                                                    |
 
 See [Run agent workflows](/docs/guides/agent-workflows) for how these are used.
+
+## Read page heads at build time
+
+Build-time consumers of page titles and descriptions read the same graph:
+
+```ts
+import { loadPageHeads } from "pagegraph/config"; // build-only
+import { tanstackStartGraph } from "pagegraph/tanstack-start";
+
+const heads = await loadPageHeads(tanstackStartGraph({ root: import.meta.dirname }), {
+  exclude: ["/docs", "/docs/**"],
+});
+```
+
+`selectPageHeadNodes(graph, options)` selects the page nodes `pageHeads` reads. `pageHeads(graph, options)` returns `{ path, title, description }[]` from each node's `head`, requiring nonblank titles and descriptions and naming the page on failure. `loadPageHeads` always disposes the acquired graph, including when validation fails.
+
+Page nodes carry a sitemap declaration or an instance, and layouts are excluded. By default, selection excludes noindex pages, redirects and parameter templates, while retaining sitemap-disabled hubs. Set `indexable: false` to include those nonindexable nodes. `exclude` accepts exact paths and path globs (`*` within a segment, `**` across segments). Docs are ordinary pages, so excluding them is caller policy, not a graph kind.

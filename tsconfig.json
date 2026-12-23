@@ -24,5 +24,9 @@
     "vitest.config.ts",
     "scripts"
   ],
-  "exclude": ["tests/fixtures/tanstack-start-app", "tests/fixtures/markdown-start-app"]
+  "exclude": [
+    "tests/fixtures/tanstack-start-app",
+    "tests/fixtures/markdown-start-app",
+    "tests/fixtures/quick-start-app"
+  ]
 }

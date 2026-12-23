@@ -10,11 +10,11 @@ Who PageGraph is for, the story it tells them, and the proof behind each point. 
 
 **Definition (the sentence a search overview can quote).** Open key pages with it or a faithful variant:
 
-> PageGraph is an npm library for TanStack Start and TanStack Router. Each route declares its SEO once, and PageGraph derives the head tags, sitemap, robots.txt, JSON-LD and a CI check from that declaration.
+> PageGraph is an npm library for TanStack Start. Each route declares its SEO once, and PageGraph derives the head tags, sitemap, robots.txt, JSON-LD and a CI check from that declaration.
 
 ## Audience
 
-**Primary: developers on TanStack Start or TanStack Router who own their app's SEO.** They are usually the same people who write the routes, so SEO lives in code review, not in a marketing tool.
+**Primary: developers on TanStack Start who own their app's SEO.** They are usually the same people who write the routes, so SEO lives in code review, not in a marketing tool.
 
 - Trigger: a route is renamed or a page is added, and the sitemap, canonical, breadcrumb or a `related` link now points somewhere stale. Or a launch review finds a page with no description.
 - Job: change a page in one place and have every SEO surface follow, with CI telling them when something is broken.
@@ -36,7 +36,7 @@ SEO facts are repeated across places that are edited separately: the route's hea
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Hand-written head per route, plus a sitemap generator such as next-sitemap | No new concept. Works with any framework. Fine for a small site.                | The head, sitemap and JSON-LD are separate copies. Nothing ties a renamed route to a `related` link or breadcrumb.                        |
 | Crawler audits after deploy (hosted or CLI)                                | See the site as a crawler does, across any stack. Catch what shipped.           | They find problems after they are live. They do not know what you declared, so they cannot say a page disagrees with its own declaration. |
-| PageGraph                                                                  | One declaration per route. Checks run before deploy and again on rendered HTML. | TanStack Start and Router only for the plugin. A convention to learn. Not a monitor of a live site over time.                             |
+| PageGraph                                                                  | One declaration per route. Checks run before deploy and again on rendered HTML. | TanStack Start only for the plugin. A convention to learn. Not a monitor of a live site over time.                                        |
 
 PageGraph also covers the second row for any site: `pagegraph audit` is framework-independent. Say so, and do not claim it replaces a dedicated monitoring product.
 

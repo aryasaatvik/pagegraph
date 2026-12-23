@@ -21,7 +21,7 @@ The `pagegraph` CLI runs on [Bun](https://bun.sh), for example `bunx pagegraph`.
 Route files never see an origin or a brand name.
 
 ```ts
-// lib/seo.ts
+// src/lib/seo.ts
 import { createSeo } from "pagegraph/react";
 
 const site = createSeo({
@@ -51,7 +51,11 @@ export const { seoHead } = site;
 `staticData.seo` holds the crawl policy and the head together, and `seo.head` renders it. The graph and the checks read the same `staticData.seo.head`, so the page and the graph cannot disagree.
 
 ```tsx
-export const Route = createFileRoute("/pricing")({
+// src/routes/(marketing)/pricing.tsx
+import { createFileRoute } from "@tanstack/react-router";
+import { seo } from "../../lib/seo";
+
+export const Route = createFileRoute("/(marketing)/pricing")({
   staticData: {
     seo: {
       kind: "page",
@@ -64,13 +68,17 @@ export const Route = createFileRoute("/pricing")({
         title: "Pricing — Example",
         description: "Simple volume pricing.",
         image: { url: "/og/pricing.png", width: 1200, height: 630, alt: "Example pricing" },
-        faqs: pricingFaqs,
+        faqs: [{ question: "Is there a free plan?", answer: "Yes." }],
       },
     },
   },
   head: seo.head,
   component: PricingPage,
 });
+
+function PricingPage() {
+  return <h1>Pricing</h1>;
+}
 ```
 
 `seo.head` returns the `meta` and canonical `links` that TanStack renders into `<head>`: title, description, Open Graph and Twitter cards, robots, and the JSON-LD each page warrants. A BreadcrumbList is added on the matched leaf when its crumb trail has two or more entries. Article, FAQPage, Service and ItemList are added when the head declares them.
@@ -85,19 +93,29 @@ The plugin builds the graph once per build, and on change in dev, inside your ap
 
 ```ts
 // vite.config.ts
+import { fileURLToPath } from "node:url";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import react from "@vitejs/plugin-react";
 import { pagegraph } from "pagegraph/tanstack-start";
+import { defineConfig } from "vite";
 
-pagegraph({
-  origin: "https://example.com",
-  indexable: process.env.DEPLOY_ENV === "production", // previews disallow everything
-  robots: { contentSignal: "search=yes, ai-input=yes, ai-train=yes" },
-  collections: "src/lib/seo/collections.ts",
-  routeConfig: {
-    outputPath: fileURLToPath(new URL("./src/lib/route-config.ts", import.meta.url)),
-    publicGroups: ["(marketing)", "(docs)"],
-    enforceCoverageIn: ["(marketing)", "(docs)"],
-    alwaysDisallow: ["/dashboard", "/api"],
-  },
+export default defineConfig({
+  plugins: [
+    tanstackStart(),
+    react(),
+    pagegraph({
+      origin: "https://example.com",
+      indexable: process.env.DEPLOY_ENV === "production", // previews disallow everything
+      robots: { contentSignal: "search=yes, ai-input=yes, ai-train=yes" },
+      collections: "src/lib/seo/collections.ts",
+      routeConfig: {
+        outputPath: fileURLToPath(new URL("./src/lib/route-config.ts", import.meta.url)),
+        publicGroups: ["(marketing)", "(docs)"],
+        enforceCoverageIn: ["(marketing)", "(docs)"],
+        alwaysDisallow: ["/dashboard", "/api"],
+      },
+    }),
+  ],
 });
 ```
 
@@ -118,6 +136,7 @@ export const collections = () => [
       description: page.data.description,
       publishedAt: page.data.date,
       related: page.data.related,
+      image: page.data.image,
     }),
   }),
 ];
@@ -131,6 +150,7 @@ One line each. The output depends on the deployment's origin and indexability, s
 
 ```ts
 // src/routes/robots[.]txt.ts — sitemap[.]xml.ts is symmetric with sitemapXml
+import { createFileRoute } from "@tanstack/react-router";
 import { robotsTxt } from "pagegraph/tanstack-start/server";
 
 export const Route = createFileRoute("/robots.txt")({ server: { handlers: { GET: robotsTxt } } });

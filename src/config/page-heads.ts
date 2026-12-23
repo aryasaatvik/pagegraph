@@ -1,7 +1,7 @@
 import { pageHeads, type PageHead, type PageHeadsOptions } from "../core/page-heads";
-import type { SeoGraphLoader } from "./vite-graph-loader";
+import type { SeoGraphLoader } from "./graph-loader";
 
-/** Acquire, extract and release a graph on both success and metadata failure. Bind loader input in a closure. */
+/** Acquire, extract and release a graph on both success and metadata failure. */
 export async function loadPageHeads(
   loader: SeoGraphLoader,
   options: PageHeadsOptions = {},

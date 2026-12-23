@@ -4,7 +4,7 @@
 [Quick start](https://pagegraph.arya.sh/docs/quick-start) · [CLI](https://pagegraph.arya.sh/docs/reference/cli) ·
 [npm](https://www.npmjs.com/package/pagegraph)
 
-Route-declared SEO for TanStack Start and TanStack Router. Each route declares its SEO
+Route-declared SEO for TanStack Start. Each route declares its SEO
 policy and head once, in `staticData.seo` — the `<head>`, sitemap, `robots.txt`,
 breadcrumbs, JSON-LD, cross-links, and the CI check all derive from that one
 declaration instead of from files you keep in sync by hand. With the opt-in coverage gate
@@ -36,12 +36,12 @@ bun add pagegraph
 bun add -D lighthouse   # only for `pagegraph audit` performance evidence
 ```
 
-## Quick start (TanStack Start)
+## Quick start
 
 **1. Bind your site identity once.** Route files never see an origin or a brand name.
 
 ```ts
-// lib/seo.ts
+// src/lib/seo.ts
 import { createSeo } from "pagegraph/react";
 
 const site = createSeo({
@@ -71,7 +71,11 @@ together; `seo.head` renders it. The graph and the checks read the same
 `staticData.seo.head` — the page and the graph cannot disagree.
 
 ```tsx
-export const Route = createFileRoute("/pricing")({
+// src/routes/(marketing)/pricing.tsx
+import { createFileRoute } from "@tanstack/react-router";
+import { seo } from "../../lib/seo";
+
+export const Route = createFileRoute("/(marketing)/pricing")({
   staticData: {
     seo: {
       kind: "page",
@@ -83,13 +87,18 @@ export const Route = createFileRoute("/pricing")({
       head: {
         title: "Pricing — Example",
         description: "Simple volume pricing.",
-        faqs: pricingFaqs,
+        image: { url: "/og/pricing.png", width: 1200, height: 630, alt: "Example pricing" },
+        faqs: [{ question: "Is there a free plan?", answer: "Yes." }],
       },
     },
   },
   head: seo.head,
   component: PricingPage,
 });
+
+function PricingPage() {
+  return <h1>Pricing</h1>;
+}
 ```
 
 `seo.head` returns the `meta` + canonical `links` TanStack renders into `<head>` —
@@ -107,19 +116,29 @@ Fumadocs apply, with no stubs — and ships it to the server runtime as data.
 
 ```ts
 // vite.config.ts
+import { fileURLToPath } from "node:url";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import react from "@vitejs/plugin-react";
 import { pagegraph } from "pagegraph/tanstack-start";
+import { defineConfig } from "vite";
 
-pagegraph({
-  origin: "https://example.com",
-  indexable: process.env.DEPLOY_ENV === "production", // previews disallow everything
-  robots: { contentSignal: "search=yes, ai-input=yes, ai-train=yes" },
-  collections: "src/lib/seo/collections.ts",
-  routeConfig: {
-    outputPath: fileURLToPath(new URL("./src/lib/route-config.ts", import.meta.url)),
-    publicGroups: ["(marketing)", "(docs)"],
-    enforceCoverageIn: ["(marketing)", "(docs)"],
-    alwaysDisallow: ["/dashboard", "/api"],
-  },
+export default defineConfig({
+  plugins: [
+    tanstackStart(),
+    react(),
+    pagegraph({
+      origin: "https://example.com",
+      indexable: process.env.DEPLOY_ENV === "production", // previews disallow everything
+      robots: { contentSignal: "search=yes, ai-input=yes, ai-train=yes" },
+      collections: "src/lib/seo/collections.ts",
+      routeConfig: {
+        outputPath: fileURLToPath(new URL("./src/lib/route-config.ts", import.meta.url)),
+        publicGroups: ["(marketing)", "(docs)"],
+        enforceCoverageIn: ["(marketing)", "(docs)"],
+        alwaysDisallow: ["/dashboard", "/api"],
+      },
+    }),
+  ],
 });
 ```
 
@@ -138,6 +157,7 @@ export const collections = () => [
       description: page.data.description,
       publishedAt: page.data.date,
       related: page.data.related,
+      image: page.data.image,
     }),
   }),
 ];
@@ -147,6 +167,33 @@ The plugin evaluates every route file that declares `staticData` — never the g
 route tree — in a Node environment named `pagegraph`. A route that imports a module
 only the server runtime provides (`cloudflare:workers`) fails with its file name; add an
 app-only route to `exclude` (route-file globs).
+
+**4. Serve robots.txt and sitemap.xml.** One line each; the output depends on the
+deployment's origin and indexability, so they stay routes.
+
+```ts
+// src/routes/robots[.]txt.ts — sitemap[.]xml.ts is symmetric with sitemapXml
+import { createFileRoute } from "@tanstack/react-router";
+import { robotsTxt } from "pagegraph/tanstack-start/server";
+
+export const Route = createFileRoute("/robots.txt")({ server: { handlers: { GET: robotsTxt } } });
+```
+
+**5. Gate CI.** The CLI reads the same graph through `pagegraph.config.ts`:
+
+```ts
+// pagegraph.config.ts
+import { defineSeoConfig } from "pagegraph/config";
+import { tanstackStartGraph } from "pagegraph/tanstack-start";
+
+export default defineSeoConfig({
+  loadGraph: tanstackStartGraph({ root: import.meta.dirname }),
+});
+```
+
+```bash
+pagegraph check
+```
 
 ### Per-page Open Graph images
 
@@ -213,38 +260,7 @@ export default defineSeoConfig({
 });
 ```
 
-**4. Serve robots.txt and sitemap.xml.** One line each; the output depends on the
-deployment's origin and indexability, so they stay routes.
-
-```ts
-// src/routes/robots[.]txt.ts — sitemap[.]xml.ts is symmetric with sitemapXml
-import { robotsTxt } from "pagegraph/tanstack-start/server";
-
-export const Route = createFileRoute("/robots.txt")({ server: { handlers: { GET: robotsTxt } } });
-```
-
-**5. Gate CI.** The CLI reads the same graph through `pagegraph.config.ts`:
-
-```ts
-// pagegraph.config.ts
-import { defineSeoConfig } from "pagegraph/config";
-import { tanstackStartGraph } from "pagegraph/tanstack-start";
-
-export default defineSeoConfig({
-  loadGraph: tanstackStartGraph({ root: import.meta.dirname }),
-});
-```
-
-```bash
-pagegraph check
-```
-
-### Without TanStack Start
-
-`buildSeoGraph({ routeTree, collections })` builds the same graph from any TanStack
-Router tree; render it with `renderSitemap(graph, { origin, indexable })` and
-`renderRobots(graph, { origin, indexable, disallow, contentSignal })`, and point
-`pagegraph.config.ts` at it with `viteGraphLoader` (see [CLI](#cli)).
+### Render robots.txt yourself
 
 `renderRobots` does not invent a Content-Signal. Pass `contentSignal` for
 the value (the plugin prefixes `Content-Signal: `), `directives` for extra
@@ -254,23 +270,14 @@ Preview hosts (`indexable: false`) drop `contentSignal` and `directives`;
 
 ## Authored pages
 
-Keep authored text beside its React layout. `DocumentProvider` records only its page body when
-supplied a collector; ordinary rendering preserves the layout. `Title` assigns a heading to the
+Keep authored text beside its React layout. `DocumentProvider` records only its page body
+during capture; ordinary rendering preserves the layout. `Title` assigns a heading to the
 nearest section or item, `Fact` resolves shared values, and `Visual` describes content for the
 markdown document without rendering its children during capture.
 
 ```tsx
-import { renderToStaticMarkup } from "react-dom/server";
-import { defineFacts, fact, documentMarkdown } from "pagegraph";
-import {
-  DocumentProvider,
-  T,
-  Title,
-  Section,
-  Fact,
-  createCollector,
-  finishDocument,
-} from "pagegraph/react";
+import { defineFacts, fact } from "pagegraph";
+import { DocumentProvider, T, Title, Section, Fact } from "pagegraph/react";
 
 const facts = defineFacts({ attempts: fact.number(8) });
 declare module "pagegraph" {
@@ -279,9 +286,8 @@ declare module "pagegraph" {
   }
 }
 
-const collector = createCollector({ path: "/email", site: "https://example.com", facts });
 const page = (
-  <DocumentProvider collector={collector}>
+  <DocumentProvider>
     <Section kind="prose" id="intro">
       <h1>
         <Title>Email delivery</Title>
@@ -294,17 +300,6 @@ const page = (
     </Section>
   </DocumentProvider>
 );
-// Your SSR renderer supplies completed HTML, whose markers determine document order.
-const html = renderToStaticMarkup(page);
-const document = finishDocument(
-  collector,
-  {
-    title: "Email delivery",
-    description: "Reliable delivery with retries.",
-  },
-  html,
-);
-const markdown = documentMarkdown(document, "https://example.com");
 ```
 
 Use `defineSectionKind` for custom formatting; its markdown writer provides `text`, `heading`,
@@ -459,9 +454,8 @@ load your app through Vite, parse routes natively, or drive Node I/O.
 | `pagegraph/tanstack-start/markdown`         | runtime (Start server)                          | `markdownRequest`, `markdownPagePaths`                                                                                                                                              | `react`, `react-dom`, `@tanstack/react-start`, `@tanstack/react-router` |
 | `pagegraph/tanstack-start/react`            | runtime                                         | capture-aware `Link`                                                                                                                                                                | `react`, `@tanstack/react-router`                                       |
 | `pagegraph/tanstack-start/prerender-worker` | non-deployed prerender Worker                   | compiled Start server                                                                                                                                                               | the `pagegraph()` plugin                                                |
-| `pagegraph/tanstack-start`                  | build (`vite.config.ts`, `pagegraph.config.ts`) | `pagegraph()` Vite plugin, `tanstackStartGraph`, `evaluateAppGraph`                                                                                                                 | `vite`, `@tanstack/router-generator`, `effect`                          |
-| `pagegraph/vite`                            | build (`vite.config.ts`)                        | `seoRouteConfig` coverage gate                                                                                                                                                      | `vite`, `@tanstack/router-generator`                                    |
-| `pagegraph/config`                          | build (`pagegraph.config.ts`, CLI)              | `defineSeoConfig`, `viteGraphLoader`, `loadPageHeads`                                                                                                                               | `vite`                                                                  |
+| `pagegraph/tanstack-start`                  | build (`vite.config.ts`, `pagegraph.config.ts`) | `pagegraph()` Vite plugin, `tanstackStartGraph`, `evaluateAppGraph`                                                                                                                 | `vite`                                                                  |
+| `pagegraph/config`                          | build (`pagegraph.config.ts`, CLI)              | `defineSeoConfig`, `loadPageHeads`                                                                                                                                                  | —                                                                       |
 | `pagegraph/claims`                          | build / CLI (Node or Bun)                       | `claimsInput`, `claimsFamily`, document resolution, committed claims checks                                                                                                         | `effect`                                                                |
 | `pagegraph/audit`                           | build / CLI (Node or Bun)                       | Audit services, scanner protocol, rules, and report schemas                                                                                                                         | `effect`                                                                |
 | `pagegraph/oxlint`                          | build (oxlint)                                  | `pagegraph` plugin: `no-bare-text`, `t-children`                                                                                                                                    | —                                                                       |
@@ -475,14 +469,13 @@ graph.
 
 ![What runs where: runtime entries such as pagegraph, pagegraph/react, and the TanStack Start server, Markdown, and React adapters beside build and CLI entries such as the Vite plugin, config, claims, audit, oxlint, and the Bun CLI](media/exports/what-runs-where.png)
 
-The CLI **bundles PageGraph's Effect, TypeSafe provider runtime, and Pi agent runtime**, so it does
-not depend on the app's Effect version; it runs on [Bun](https://bun.sh) (`bunx pagegraph`). Every
-workflow runs in-process on Pi 1.0.4. Improve workflows use guarded repository edit tools;
+The CLI and the Vite plugin **bundle PageGraph's Effect**, so neither depends on the app's Effect
+version; the CLI also bundles the TypeSafe provider and Pi agent runtimes. It runs on
+[Bun](https://bun.sh) (`bunx pagegraph`). Every workflow runs in-process on Pi 1.0.4. Improve workflows use guarded repository edit tools;
 research and dry-run actions expose only read tools. Every workflow failure after run creation
 writes `failure.json` with its stage, agent messages, and cause chain. `vite` stays a peer — graph commands load your app through Vite at
-runtime — and `lighthouse` is only needed by `pagegraph audit`. Importing `pagegraph/audit`
-programmatically needs `effect@^4.1.2`. The Effect and TypeSafe peers remain optional for other
-library entry points and the bundled CLI.
+runtime — and `lighthouse` is only needed by `pagegraph audit`. Importing `pagegraph/audit` or
+`pagegraph/claims` needs `effect@^4.0.6`; no other entry does.
 
 ### Agent skill
 
@@ -792,26 +785,27 @@ route's date is never inherited by its instances. Undated pages emit no
 
 ## Coverage gate (Vite)
 
-`pagegraph({ routeConfig })` — or `seoRouteConfig` from `pagegraph/vite` in a Router-only
-app — parses the route tree with `@tanstack/router-generator` (the same parser as the
-router) and fails `vite build` when a page in an enforced group has neither `staticData`
+`pagegraph({ routeConfig })` parses the route tree with `@tanstack/router-generator` (the same
+parser as the router) and fails `vite build` when a page in an enforced group has neither `staticData`
 nor `head`:
 
 ```ts
 // vite.config.ts
-import { seoRouteConfig } from "pagegraph/vite";
+import { pagegraph } from "pagegraph/tanstack-start";
 
-seoRouteConfig({
-  outputPath: fileURLToPath(new URL("./lib/route-config.ts", import.meta.url)),
-  publicGroups: ["(marketing)", "(docs)"],
-  enforceCoverageIn: ["(marketing)", "(docs)"],
-  alwaysDisallow: ["/dashboard", "/api"],
+pagegraph({
+  origin: "https://example.com",
+  routeConfig: {
+    outputPath: fileURLToPath(new URL("./src/lib/route-config.ts", import.meta.url)),
+    publicGroups: ["(marketing)", "(docs)"],
+    enforceCoverageIn: ["(marketing)", "(docs)"],
+    alwaysDisallow: ["/dashboard", "/api"],
+  },
 });
 ```
 
 It also derives a small config module from the route tree: `robotsExclusions`
-(the plugin adds them to robots.txt; a Router-only app feeds them to `renderRobots`) and
-`reservedSegments` (top-level segments an app must not hand out as tenant/org slugs).
+(the plugin adds them to robots.txt) and `reservedSegments` (top-level segments an app must not hand out as tenant/org slugs).
 
 A page in a `disallowGroups` group contributes its exact path (`/signup`). A dynamic, optional, or
 splat segment contributes the directory before it, with the trailing slash: `/s/$formKey`
@@ -899,17 +893,14 @@ Put CLI policies and the graph loader in `pagegraph.config.ts`.
 The graph commands acquire your graph through `pagegraph.config.ts` at the app root.
 Rename an existing `seo.config.ts`, `.js`, or `.mjs` to its `pagegraph.config.*` equivalent.
 The file holds CLI policies and `loadGraph`; site identity and robots policy come from the
-loader result, and Markdown and claims settings come from the Vite plugin. A
-TanStack Start app uses `tanstackStartGraph` (above), which also supplies the robots
-policy and site identity from `pagegraph()`, using build settings in production mode by default.
+loader result, and Markdown and claims settings come from the Vite plugin.
+`tanstackStartGraph` (above) also supplies the robots policy and site identity from `pagegraph()`, using build settings in production mode by default.
 Pass `command: "serve", mode: "development"` to inspect a development configuration instead.
-Otherwise `viteGraphLoader` evaluates your graph
-module inside a headless Vite server, so path aliases, content plugins, and virtual modules all resolve:
 
 ```ts
 // pagegraph.config.ts
-import { defineSeoConfig, viteGraphLoader } from "pagegraph/config";
-import { routeConfig } from "./src/lib/route-config";
+import { defineSeoConfig } from "pagegraph/config";
+import { tanstackStartGraph } from "pagegraph/tanstack-start";
 
 export default defineSeoConfig({
   // Fail `check` unless each named money page has enough contextual links.
@@ -917,19 +908,7 @@ export default defineSeoConfig({
     { path: "/pricing", minInbound: 2 },
     { path: "/features/*", minInbound: 1 },
   ],
-  loadGraph: viteGraphLoader({
-    root: import.meta.dirname,
-    entry: "/lib/seo/graph.ts",
-    exportName: "loadSeoGraph",
-    site: {
-      origin: "https://example.com",
-      indexable: true,
-      robots: {
-        disallow: routeConfig.robotsExclusions,
-        contentSignal: "search=yes, ai-input=yes, ai-train=yes",
-      },
-    },
-  }),
+  loadGraph: tanstackStartGraph({ root: import.meta.dirname }),
 });
 ```
 

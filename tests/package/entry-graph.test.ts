@@ -105,7 +105,7 @@ describe("build entries", () => {
     readonly exports: Record<string, Record<string, string>>;
   };
 
-  it.each(["vite", "config", "audit", "tanstack-start", "oxlint", "claims"])(
+  it.each(["config", "audit", "tanstack-start", "oxlint", "claims"])(
     "pagegraph/%s resolves to a throwing stub in runtime bundles",
     async (entry) => {
       const conditions = manifest.exports[`./${entry}`];

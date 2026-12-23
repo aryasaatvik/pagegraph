@@ -353,6 +353,50 @@ describe("pagegraph() dev refresh", () => {
       },
     );
   }, 20_000);
+
+  it("adds and removes a page when a content file the collections glob appears and goes", async () => {
+    const post = (title: string) =>
+      `export default { url: "/blog/${title}", title: "${title}", description: "A post." };\n`;
+    await withFixtureCopy(
+      (root) => {
+        writeFileSync(join(root, "src/content/one.post.ts"), post("one"));
+        writeFileSync(
+          join(root, "src/collections.ts"),
+          `import { contentCollection } from "../../../../src/core/index";
+const posts = import.meta.glob("./content/*.post.ts", { eager: true, import: "default" });
+export const collections = () => [
+  contentCollection({ route: "/blog/$slug", source: "blog", pages: Object.values(posts), entry: (post) => post }),
+];
+`,
+        );
+      },
+      async (root) => {
+        const server = await createServer({
+          root,
+          configFile: join(root, "vite.config.ts"),
+          logLevel: "error",
+          server: { middlewareMode: true, ws: false },
+        });
+        try {
+          const ssr = server.environments.ssr as RunnableDevEnvironment;
+          const blogPages = async () => {
+            ssr.runner.clearCache();
+            const runtime = await ssr.runner.import("/src/server-entry.ts");
+            const { nodes } = (runtime["seoGraph"] as () => { nodes: Map<string, unknown> })();
+            return [...nodes.keys()].filter((path) => /^\/blog\/[a-z]/.test(path)).sort();
+          };
+          expect(await blogPages()).toEqual(["/blog/one"]);
+          const added = join(root, "src/content/two.post.ts");
+          writeFileSync(added, post("two"));
+          await expect.poll(blogPages, { timeout: 10_000 }).toEqual(["/blog/one", "/blog/two"]);
+          rmSync(added);
+          await expect.poll(blogPages, { timeout: 10_000 }).toEqual(["/blog/one"]);
+        } finally {
+          await server.close();
+        }
+      },
+    );
+  }, 60_000);
 });
 
 describe("pagegraph Markdown runtime configuration", () => {

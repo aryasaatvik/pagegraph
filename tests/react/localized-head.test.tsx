@@ -95,13 +95,18 @@ const visit = async (
         article: { publishedAt: "2026-01-02" },
       }),
   });
+  const hidden = createRoute({
+    getParentRoute: () => root,
+    path: "/hidden",
+    head: (ctx) => seo.seoHead(ctx, { title: "Hidden", description: "", robots: "none" }),
+  });
   const member = createRoute({
     getParentRoute: () => root,
     path: "/members/$token",
     head: (ctx) => seo.seoHead(ctx, { title: "Private", description: "", robots: "noindex" }),
   });
   const router = createRouter({
-    routeTree: root.addChildren([home, pricing, guide, member]),
+    routeTree: root.addChildren([home, pricing, guide, hidden, member]),
     history: createMemoryHistory({ initialEntries: [url] }),
   });
   const [, language] = /^\/(de|es)(?=\/|\?|$)/.exec(url) ?? [];
@@ -216,6 +221,13 @@ it("publishes nothing about a draft", async () => {
   expect(head.canonical).toBe(`${origin}/es/pricing`);
   expect(head.alternates).toEqual([]);
   expect(head.html).not.toMatch(/og:locale|inLanguage/);
+});
+
+it("offers no versions of a page its head keeps out of search", async () => {
+  const head = await visit("/hidden", { translated: ["/hidden"] });
+  expect(head.html).toContain('content="none"');
+  expect(head.alternates).toEqual([]);
+  expect(head.html).not.toContain("og:locale");
 });
 
 it("keeps a private page without alternates", async () => {

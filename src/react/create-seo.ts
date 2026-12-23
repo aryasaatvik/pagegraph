@@ -14,6 +14,7 @@ import { applyTitleTemplate, type SeoPageHead } from "../core/declare";
 
 import { resolveOgImage } from "../core/graph";
 import { pageUrl } from "../core/page-url";
+import { hasNoindex } from "../core/projections";
 import { twinPath } from "../markdown/twin";
 
 import { resolveCrumbTrail } from "./breadcrumbs";
@@ -185,7 +186,7 @@ export function createSeo(config: SeoConfig): Seo {
       meta.push({ name: "robots", content: robots });
     }
     let published: PublishedHead | undefined;
-    if (import.meta.env?.PAGEGRAPH_LANGUAGE && !robots?.includes("noindex")) {
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE && !hasNoindex(robots)) {
       published = publishedHead(ctx.match, instance.canonicalPath ?? pathname, origin);
       if (published !== undefined) meta.push(...published.meta);
     }

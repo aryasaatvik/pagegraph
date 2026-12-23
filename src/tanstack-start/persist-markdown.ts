@@ -114,7 +114,7 @@ export async function persistMarkdownCapture(
     await writeFile(twin, documentMarkdown(document, bundle.origin));
   }
   for (const { path, markdown } of bundle.translations ?? []) {
-    documentName(path);
+    documentName(path); // Rejects a path that would leave the output directory.
     const twin = resolve(clientOutDir, twinPath(path).slice(1));
     await mkdir(dirname(twin), { recursive: true });
     await writeFile(twin, markdown);

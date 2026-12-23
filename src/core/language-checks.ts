@@ -143,6 +143,15 @@ export function checkRenderedLanguages(
     ];
   });
 
+  const linkedFrom = new Map<string | undefined, Array<string>>();
+  for (const { path, linked } of pages)
+    for (const target of new Set(linked.values())) {
+      if (target === urlPath(path)) continue;
+      const sources = linkedFrom.get(target);
+      if (sources) sources.push(path);
+      else linkedFrom.set(target, [path]);
+    }
+
   for (const document of documents) {
     const translation = translations.get(document.path);
     if (translation !== undefined)
@@ -185,16 +194,7 @@ export function checkRenderedLanguages(
           ),
         );
     violations.push(
-      ...checkAlternates(
-        path,
-        versions,
-        linked,
-        pages
-          .filter(
-            (other) => other.path !== path && [...other.linked.values()].includes(urlPath(path)),
-          )
-          .map((other) => other.path),
-      ),
+      ...checkAlternates(path, versions, linked, linkedFrom.get(urlPath(path)) ?? []),
     );
   }
   return violations;

@@ -47,11 +47,14 @@ async function readPage(
   return { path, messages: messages(), problems: [...problems(), ...headProblems(path, html)] };
 }
 
-/** A page's head must name its published versions, or each version's links go unanswered. */
+const ROBOTS = /<meta(?=[^>]*\bname="robots")[^>]*\bcontent="([^"]*)"/;
+const isNoindex = (html: string): boolean => hasNoindex(ROBOTS.exec(html)?.[1]);
+
+/** An indexable page's head must name its published versions, or their links go unanswered. */
 function headProblems(path: string, html: string): ReadonlyArray<string> {
   const published = Object.hasOwn(alternates, path) ? Object.keys(alternates[path] ?? {}) : [];
   const linked = new Set(languageAlternates(html).map(({ language }) => language));
-  return published.every((language) => linked.has(language))
+  return isNoindex(html) || published.every((language) => linked.has(language))
     ? []
     : [
         "its head does not link to its other languages. Render it with seo.head or seo.seoHead from createSeo()",
@@ -66,13 +69,11 @@ const errorResponse = (cause: unknown): Response => {
   });
 };
 
-const ROBOTS = /<meta(?=[^>]*\bname="robots")[^>]*\bcontent="([^"]*)"/;
-
 /** A static file carries no response header, so its HTML must say `noindex` itself. */
 async function requireNoindex(path: string, response: Response): Promise<Response> {
   if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return response;
   const html = await response.text();
-  if (hasNoindex(ROBOTS.exec(html)?.[1])) return new Response(html, response);
+  if (isNoindex(html)) return new Response(html, response);
   return errorResponse(new Error(`${path} is a draft but its head allows indexing`));
 }
 

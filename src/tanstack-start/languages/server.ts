@@ -5,6 +5,7 @@
 import { alternates, defaultLanguage, drafts, languages, twins } from "virtual:pagegraph/languages";
 
 import { languageAlternates } from "../../core/inspect-html";
+import { hasNoindex } from "../../core/projections";
 import type { PageCopy } from "../../languages/locale-file";
 import { joinLanguage, pagePath, routerBase, splitLanguage } from "../../languages/paths";
 import { readingRuntime } from "../../languages/runtime";
@@ -65,13 +66,13 @@ const errorResponse = (cause: unknown): Response => {
   });
 };
 
-const NOINDEX = /<meta(?=[^>]*\bname="robots")(?=[^>]*\bcontent="[^"]*noindex)[^>]*>/;
+const ROBOTS = /<meta(?=[^>]*\bname="robots")[^>]*\bcontent="([^"]*)"/;
 
 /** A static file carries no response header, so its HTML must say `noindex` itself. */
 async function requireNoindex(path: string, response: Response): Promise<Response> {
   if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return response;
   const html = await response.text();
-  if (NOINDEX.test(html)) return new Response(html, response);
+  if (hasNoindex(ROBOTS.exec(html)?.[1])) return new Response(html, response);
   return errorResponse(new Error(`${path} is a draft but its head allows indexing`));
 }
 

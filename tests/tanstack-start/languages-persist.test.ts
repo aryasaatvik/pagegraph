@@ -38,7 +38,9 @@ const prepare = async (json: string, status: "draft" | "live") => {
     graphEnvironment: "graph",
     graph: async () => graph,
   });
-  (plugins[0]?.configResolved as (config: ResolvedConfig) => void)({
+  const [reader, gate] = plugins;
+  if (reader === undefined || gate === undefined) throw new Error("Missing language plugins");
+  (reader.configResolved as (config: ResolvedConfig) => void)({
     root,
     command: "build",
     logger,
@@ -46,7 +48,7 @@ const prepare = async (json: string, status: "draft" | "live") => {
   } as unknown as ResolvedConfig);
   await mkdir(join(root, "dist/__pagegraph"), { recursive: true });
   await writeFile(join(root, "dist/__pagegraph/languages.json"), json);
-  const { handler } = plugins[1]?.buildApp as { handler: () => Promise<void> };
+  const { handler } = gate.buildApp as { handler: () => Promise<void> };
   return { persistCopy: () => persistCopy(json), finishBuild: handler };
 };
 const persist = async (json: string, status: "draft" | "live" = "draft"): Promise<void> =>

@@ -31,7 +31,7 @@ export const buildEntries = [
   { entry: "pagegraph/oxlint", does: "The no-bare-text and t-children lint rules" },
   {
     entry: "pagegraph (bin)",
-    does: "The CLI, on Bun, with its own Effect and Pi runtimes bundled",
+    does: "The CLI, on Node or Bun, with its own Effect and Pi runtimes bundled",
   },
 ] as const;
 
@@ -123,7 +123,7 @@ export const runtimeStill: SceneMarkup = {
       <Column
         x={1010}
         title="Build and CLI"
-        where="vite.config.ts · pagegraph.config.ts · Bun"
+        where="vite.config.ts · pagegraph.config.ts · Node or Bun"
         entries={buildEntries}
       />
       <p className="pg-note pg-abs" style={{ left: 120, top: 966, width: 790, margin: 0 }}>

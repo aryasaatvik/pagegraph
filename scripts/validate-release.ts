@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { root, run, runSuccessfully, serveAuditFixture } from "./consumer";
+import { root, run, runSuccessfully } from "./consumer";
+import { checkPackedCli } from "./packed-cli";
 import { checkQuickStart, checkStandaloneCli } from "./quick-start";
 
 type PackResult = {
@@ -24,26 +25,6 @@ type PackageManifest = {
   readonly peerDependencies: Record<string, string>;
   readonly peerDependenciesMeta: Record<string, { readonly optional?: boolean }>;
   readonly devDependencies: Record<string, string>;
-};
-
-type AuditFixtureFinding = {
-  readonly scanner: string;
-  readonly target: string;
-  readonly severity: "structural" | "editorial";
-  readonly rule: string;
-  readonly message: string;
-};
-
-type AuditFixtureReport = {
-  readonly schemaVersion: unknown;
-  generatedAt: string;
-  readonly targets: Array<string>;
-  readonly results: Array<{
-    readonly scanner: string;
-    readonly target: string;
-    readonly findings: Array<AuditFixtureFinding>;
-  }>;
-  readonly findings: Array<AuditFixtureFinding>;
 };
 
 const temporary = await mkdtemp(path.join(tmpdir(), "pagegraph-release-"));
@@ -261,28 +242,11 @@ try {
     installDirectory,
   );
 
-  const executable = path.join(installDirectory, "node_modules", ".bin", "pagegraph");
-  // The packed bin bundles its own Effect/Jev and Pi runtimes.
-  const bundledBin = await runSuccessfully([executable, "--help"], installDirectory);
-  if (!bundledBin.includes("pagegraph <subcommand>")) {
-    throw new Error("Packed pagegraph bin did not run standalone (Effect must be bundled)");
-  }
   if (included.has("skill-data/core/SKILL.md")) {
     throw new Error(
       "Skill source must be embedded in the CLI, not shipped as a separate runtime file",
     );
   }
-  const packedSkill = await runSuccessfully(
-    [executable, "skills", "get", "core"],
-    installDirectory,
-  );
-  if (
-    !packedSkill.startsWith("---\nname: core\n") ||
-    !packedSkill.includes("# Pagegraph and TanStack Start")
-  ) {
-    throw new Error("Packed Pagegraph CLI did not serve its embedded integration skill");
-  }
-
   await runSuccessfully(
     [
       "npm",
@@ -366,93 +330,7 @@ try {
     installDirectory,
   );
 
-  const help = await runSuccessfully([executable, "--help"], installDirectory);
-  if (
-    !help.includes("pagegraph <subcommand>") ||
-    !help.includes("audit") ||
-    !help.includes("diff") ||
-    !help.includes("check") ||
-    !help.includes("sitemap")
-  ) {
-    throw new Error("Packed pagegraph bin did not print the expected command tree");
-  }
-  const version = await runSuccessfully([executable, "--version"], installDirectory);
-  const expectedVersion = `pagegraph v${manifest.version}`;
-  if (version.trim() !== expectedVersion) {
-    throw new Error(`Packed pagegraph bin reported ${version.trim()}, expected ${expectedVersion}`);
-  }
-
-  await Bun.write(
-    path.join(installDirectory, "pagegraph.config.mjs"),
-    `import { defineSeoConfig } from ${JSON.stringify(`${packageName}/config`)};\n\nexport default defineSeoConfig({\n  loadGraph: async () => ({\n    graph: {\n      nodes: new Map([["/", { path: "/", kind: "page", source: "route", policy: { kind: "page" } }]]),\n      edges: [],\n    },\n    site: { origin: "https://example.com", indexable: true, robots: { disallow: [] } },\n    dispose: async () => {},\n  }),\n});\n`,
-  );
-  const checkOutput = await runSuccessfully([executable, "check", "--json"], installDirectory);
-  const check = JSON.parse(checkOutput) as { readonly ok?: unknown; readonly structural?: unknown };
-  if (check.ok !== true || check.structural !== 0) {
-    throw new Error("Packed pagegraph check did not validate the representative consumer config");
-  }
-
-  const fixture = serveAuditFixture();
-  try {
-    const auditOutput = await runSuccessfully(
-      [executable, "audit", fixture.url.href, "--allow-private", "--probe-only", "--json"],
-      installDirectory,
-    );
-    const audit = JSON.parse(auditOutput) as AuditFixtureReport;
-    if (audit.schemaVersion !== 1 || audit.findings.length !== 0) {
-      throw new Error("Packed pagegraph audit did not return the expected clean report");
-    }
-
-    const beforePath = path.join(installDirectory, "audit-before.json");
-    const afterPath = path.join(installDirectory, "audit-after.json");
-    await Bun.write(beforePath, `${JSON.stringify(audit, null, 2)}\n`);
-    const after = structuredClone(audit);
-    after.generatedAt = "2026-08-30T00:05:00.000Z";
-    await Bun.write(afterPath, `${JSON.stringify(after, null, 2)}\n`);
-    const unchangedOutput = await runSuccessfully(
-      [executable, "diff", beforePath, afterPath, "--json"],
-      installDirectory,
-    );
-    const unchanged = JSON.parse(unchangedOutput) as {
-      readonly kind?: unknown;
-      readonly outcome?: unknown;
-    };
-    if (unchanged.kind !== "audit-diff" || unchanged.outcome !== "unchanged") {
-      throw new Error("Packed pagegraph diff did not ignore timestamp volatility");
-    }
-
-    const regression = structuredClone(after);
-    const target = regression.targets[0];
-    const result = regression.results[0];
-    if (target === undefined || result === undefined) {
-      throw new Error("Packed audit fixture did not contain a target and scanner result");
-    }
-    const finding: AuditFixtureFinding = {
-      scanner: "rules",
-      target,
-      severity: "structural",
-      rule: "release-fixture-regression",
-      message: "Representative structural regression.",
-    };
-    result.findings.push(finding);
-    regression.findings.push(finding);
-    await Bun.write(afterPath, `${JSON.stringify(regression, null, 2)}\n`);
-    const regressed = await run(
-      [executable, "diff", beforePath, afterPath, "--json"],
-      installDirectory,
-    );
-    if (regressed.exitCode !== 1 || !regressed.stderr.includes("1 structural")) {
-      throw new Error("Packed pagegraph diff did not fail on a structural regression");
-    }
-    const regressedOutput = JSON.parse(regressed.stdout) as {
-      readonly outcome?: unknown;
-    };
-    if (regressedOutput.outcome !== "regressed") {
-      throw new Error("Packed pagegraph diff did not preserve JSON output on regression");
-    }
-  } finally {
-    await fixture.stop(true);
-  }
+  await checkPackedCli(installDirectory, manifest.version);
 
   // A Worker or browser bundle resolves build entries to a stub that names the mistake.
   for (const entry of ["config", "audit", "tanstack-start", "oxlint", "claims"]) {

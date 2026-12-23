@@ -58,12 +58,12 @@ Claimable, but never in the hero and never described as required.
 
 ## Runtime and packaging
 
-| Claim                                                                                                                                        | Source                 |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Runtime entries have zero runtime dependencies beyond their listed peers; a test pins each entry's import graph.                             | README What runs where |
-| Build entries resolve to a stub under the `workerd`, `worker` and `browser` conditions and fail at import with an error naming the entry.    | README What runs where |
-| The CLI bundles its Effect, TypeSafe and Pi runtimes and runs on Bun (`bunx pagegraph`). `vite` is a peer; `lighthouse` is only for `audit`. | README What runs where |
-| The package is MIT licensed.                                                                                                                 | README License         |
+| Claim                                                                                                                                                     | Source                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Runtime entries have zero runtime dependencies beyond their listed peers; a test pins each entry's import graph.                                          | README What runs where |
+| Build entries resolve to a stub under the `workerd`, `worker` and `browser` conditions and fail at import with an error naming the entry.                 | README What runs where |
+| The CLI bundles its Effect, TypeSafe and Pi runtimes and runs on Node (`^22.19.0 \|\| >=24`) and Bun. `vite` is a peer; `lighthouse` is only for `audit`. | README What runs where |
+| The package is MIT licensed.                                                                                                                              | README License         |
 
 ## Adoption
 

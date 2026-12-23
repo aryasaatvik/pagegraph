@@ -1,5 +1,5 @@
 /**
- * The `pagegraph` CLI program (Bun runtime), wiring the three output planes:
+ * The `pagegraph` CLI program, wiring the three output planes:
  *  - **data** → stdout, via `Console.log` in the command handlers.
  *  - **status** → stderr, via `Logger.LogToStderr(true)`: the built-in loggers
  *    call `console.error`, so `Effect.log*` never touches stdout. The built-in
@@ -10,7 +10,7 @@
  * binary (see `tsdown.config.mjs`), so CLI users install no Effect peer; the
  * library entries stay Effect-free.
  *
- * Two Bun-specific wrinkles are handled here:
+ * Two wrinkles are handled here:
  *  - `Command.run` writes its help to stdout, so a flag typo would dump the full
  *    help there. Under Bun, `Console.log` bypasses `process.stdout.write` (it
  *    calls `console.log` natively), so the buffer intercepts `console.log`.
@@ -21,10 +21,15 @@
 
 import * as fs from "node:fs";
 
-import * as BunRuntime from "@effect/platform-bun/BunRuntime";
-import * as BunServices from "@effect/platform-bun/BunServices";
+import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner";
+import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem";
+import * as NodePath from "@effect/platform-node-shared/NodePath";
+import * as NodeRuntime from "@effect/platform-node-shared/NodeRuntime";
+import * as NodeStdio from "@effect/platform-node-shared/NodeStdio";
+import * as NodeTerminal from "@effect/platform-node-shared/NodeTerminal";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Runtime from "effect/Runtime";
 import * as CliError from "effect/cli/CliError";
@@ -111,10 +116,16 @@ const withStdoutBuffer = <E, R>(program: Effect.Effect<void, E, R>) =>
       }),
   );
 
+const platform = NodeChildProcessSpawner.layer.pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(NodeFileSystem.layer, NodePath.layer, NodeStdio.layer, NodeTerminal.layer),
+  ),
+);
+
 const program = withStdoutBuffer(
   Command.run(cli, { version: PackageJson.version }).pipe(
     Effect.provideService(Logger.LogToStderr, true),
-    Effect.provide(BunServices.layer),
+    Effect.provide(platform),
     Effect.tapErrorTag("SeoCliError", (error) => Console.error(`✗ ${error.message}`)),
   ),
 );
@@ -128,7 +139,7 @@ const program = withStdoutBuffer(
  * already wrote the data plane synchronously, so exiting here can't truncate it.
  */
 export const run = (): void => {
-  BunRuntime.runMain(program, {
+  NodeRuntime.runMain(program, {
     disableErrorReporting: true,
     teardown: (exit, _onExit) => Runtime.defaultTeardown(exit, (code) => process.exit(code)),
   });

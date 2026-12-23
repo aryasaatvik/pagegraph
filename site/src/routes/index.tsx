@@ -436,7 +436,7 @@ function Home() {
                     </tr>
                     <tr>
                       <td>pagegraph</td>
-                      <td>CLI, on Bun</td>
+                      <td>CLI, on Node or Bun</td>
                       <td>
                         <code>check</code>, <code>graph</code>, <code>audit</code>,{" "}
                         <code>links verify</code>

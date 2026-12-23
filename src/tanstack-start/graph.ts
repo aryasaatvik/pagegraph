@@ -84,16 +84,16 @@ export interface PagegraphOptions {
   /**
    * Route files (globs relative to the routes directory) never evaluated for the
    * graph: app surfaces that declare `staticData` but import server-runtime-only
-   * modules. Their paths stay out of the graph.
+   * modules. Their paths stay out of the graph, and the coverage gate skips them.
    */
   readonly exclude?: ReadonlyArray<string> | undefined;
   /** Relative to the Vite root. Defaults to `src/routes`. */
   readonly routesDirectory?: string | undefined;
   /**
-   * Generate the route-config module and enforce per-group SEO coverage. Its
+   * Enforce SEO coverage and generate the route-config module. Its
    * robots exclusions join `robots.disallow`.
    */
-  readonly routeConfig?: Omit<SeoRouteConfigOptions, "routesDirectory"> | undefined;
+  readonly routeConfig?: Omit<SeoRouteConfigOptions, "routesDirectory" | "exclude"> | undefined;
 }
 
 /** Imports a module through the `pagegraph` environment's module runner. */

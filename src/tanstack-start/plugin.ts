@@ -383,7 +383,13 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
       runtimeModulesPlugin,
       ...(options.routeConfig === undefined
         ? []
-        : [seoRouteConfig({ ...options.routeConfig, routesDirectory: options.routesDirectory })]),
+        : [
+            seoRouteConfig({
+              ...options.routeConfig,
+              routesDirectory: options.routesDirectory,
+              exclude: options.exclude,
+            }),
+          ]),
     ],
     {
       prerenderPages:

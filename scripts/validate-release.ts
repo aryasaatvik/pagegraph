@@ -2,6 +2,9 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { root, run, runSuccessfully, serveAuditFixture } from "./consumer";
+import { checkQuickStart, checkStandaloneCli } from "./quick-start";
+
 type PackResult = {
   readonly name: string;
   readonly version: string;
@@ -21,12 +24,6 @@ type PackageManifest = {
   readonly peerDependencies: Record<string, string>;
   readonly peerDependenciesMeta: Record<string, { readonly optional?: boolean }>;
   readonly devDependencies: Record<string, string>;
-};
-
-type RunResult = {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
 };
 
 type AuditFixtureFinding = {
@@ -49,46 +46,11 @@ type AuditFixtureReport = {
   readonly findings: Array<AuditFixtureFinding>;
 };
 
-const root = path.resolve(import.meta.dir, "..");
 const temporary = await mkdtemp(path.join(tmpdir(), "pagegraph-release-"));
 const packDirectory = path.join(temporary, "pack");
 const installDirectory = path.join(temporary, "consumer");
 const packageName = "pagegraph";
 const repositoryUrl = "git+https://github.com/aryasaatvik/pagegraph.git";
-
-const run = async (
-  command: ReadonlyArray<string>,
-  cwd: string,
-  options: { readonly env?: Record<string, string | undefined> } = {},
-): Promise<RunResult> => {
-  const child = Bun.spawn([...command], {
-    cwd,
-    env: options.env,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [exitCode, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  return { exitCode, stdout, stderr };
-};
-
-const runSuccessfully = async (
-  command: ReadonlyArray<string>,
-  cwd: string,
-  options: { readonly env?: Record<string, string | undefined> } = {},
-): Promise<string> => {
-  const result = await run(command, cwd, options);
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `${command.join(" ")} failed (${result.exitCode})\n${result.stdout}${result.stderr}`,
-    );
-  }
-  return result.stdout;
-};
 
 const stripAnsi = (output: string): string =>
   // oxlint-disable-next-line eslint/no-control-regex -- Strip ANSI escape sequences from npm output.
@@ -151,7 +113,6 @@ const assertPackageIdentity = (manifest: PackageManifest): void => {
       types: "./dist/tanstack-start/prerender-worker.d.ts",
       import: "./dist/tanstack-start/prerender-worker.js",
     },
-    "./vite": buildEntry("vite"),
     "./config": buildEntry("config"),
     "./audit": buildEntry("audit"),
     "./tanstack-start": buildEntry("tanstack-start", "tanstack-start/index"),
@@ -162,16 +123,8 @@ const assertPackageIdentity = (manifest: PackageManifest): void => {
     throw new Error("Package exports do not match the supported public entry points");
   }
 
-  for (const peer of [
-    "effect",
-    "@effect/platform-bun",
-    "lighthouse",
-    "vite",
-    "@tanstack/router-generator",
-  ] as const) {
-    if (manifest.peerDependencies[peer] === undefined) {
-      throw new Error(`Package must declare ${peer} as a peer dependency`);
-    }
+  // Every peer belongs to the host app and stays optional: `pagegraph audit` needs none of them.
+  for (const peer of Object.keys(manifest.peerDependencies)) {
     if (manifest.peerDependenciesMeta[peer]?.optional !== true) {
       throw new Error(`${peer} must remain an optional peer dependency`);
     }
@@ -217,8 +170,6 @@ try {
     "dist/index.d.ts",
     "dist/react.js",
     "dist/react.d.ts",
-    "dist/vite.js",
-    "dist/vite.d.ts",
     "dist/config.js",
     "dist/config.d.ts",
     "dist/audit.js",
@@ -230,7 +181,6 @@ try {
     "dist/oxlint.d.ts",
     "dist/build-only/oxlint.js",
     "dist/cli.js",
-    "dist/build-only/vite.js",
     "dist/build-only/config.js",
     "dist/build-only/audit.js",
     "dist/build-only/tanstack-start.js",
@@ -252,23 +202,19 @@ try {
   }
 
   const tarball = path.join(packDirectory, packed.filename);
+  const oldestEffect = manifest.peerDependencies["effect"]?.replace("^", "");
   await Bun.write(
     path.join(installDirectory, "package.json"),
     JSON.stringify(
       {
         private: true,
         type: "module",
-        // A consumer of the build entries installs their optional peers. The Effect peers are
-        // pinned to the tested versions: npm resolves optional peers too, so a newer upstream
-        // release with an unpublished peer would otherwise fail this install.
+        // `pagegraph/audit` and `pagegraph/claims` exchange Effect values with their caller, so a
+        // consumer that imports them brings Effect. Install the oldest version the peer range allows.
         dependencies: {
           [packageName]: `file:${tarball}`,
           vite: manifest.devDependencies["vite"],
-          "@tanstack/router-generator": manifest.devDependencies["@tanstack/router-generator"],
-          effect: manifest.devDependencies.effect,
-          "@effect/platform-bun": manifest.devDependencies["@effect/platform-bun"],
-          "@effect/ai-typesafe": manifest.devDependencies["@effect/ai-typesafe"],
-          "@effect/platform-node-shared": manifest.devDependencies["@effect/platform-bun"],
+          effect: oldestEffect,
         },
       },
       null,
@@ -276,6 +222,9 @@ try {
     ),
   );
   await runSuccessfully(["npm", "install", "--ignore-scripts"], installDirectory);
+
+  await checkStandaloneCli(tarball, path.join(temporary, "standalone"), manifest.version);
+  await checkQuickStart(tarball, path.join(temporary, "quick-start"));
 
   const installedRoot = path.join(installDirectory, "node_modules", packageName);
   const installedManifest = JSON.parse(
@@ -313,8 +262,7 @@ try {
   );
 
   const executable = path.join(installDirectory, "node_modules", ".bin", "pagegraph");
-  // The packed bin must run without PageGraph's optional Effect peers. Its own
-  // Effect/Jev and Pi runtimes are bundled.
+  // The packed bin bundles its own Effect/Jev and Pi runtimes.
   const bundledBin = await runSuccessfully([executable, "--help"], installDirectory);
   if (!bundledBin.includes("pagegraph <subcommand>")) {
     throw new Error("Packed pagegraph bin did not run standalone (Effect must be bundled)");
@@ -341,9 +289,7 @@ try {
       "install",
       "--no-save",
       "--ignore-scripts",
-      `effect@${manifest.devDependencies.effect}`,
-      `@effect/platform-bun@${manifest.devDependencies["@effect/platform-bun"]}`,
-      `@effect/platform-node-shared@${manifest.devDependencies["@effect/platform-bun"]}`,
+      `effect@${oldestEffect}`,
       `react@${manifest.devDependencies.react}`,
       `react-dom@${manifest.devDependencies["react-dom"]}`,
       `@tanstack/react-start@${manifest.devDependencies["@tanstack/react-start"]}`,
@@ -371,7 +317,7 @@ try {
     [
       "bun",
       "-e",
-      `await Promise.all([import(${JSON.stringify(packageName)}), import(${JSON.stringify(`${packageName}/react`)}), import(${JSON.stringify(`${packageName}/vite`)}), import(${JSON.stringify(`${packageName}/config`)}), import(${JSON.stringify(`${packageName}/audit`)}), import(${JSON.stringify(`${packageName}/claims`)}), import(${JSON.stringify(`${packageName}/tanstack-start`)})]); console.log("public exports ok")`,
+      `await Promise.all([import(${JSON.stringify(packageName)}), import(${JSON.stringify(`${packageName}/react`)}), import(${JSON.stringify(`${packageName}/config`)}), import(${JSON.stringify(`${packageName}/audit`)}), import(${JSON.stringify(`${packageName}/claims`)}), import(${JSON.stringify(`${packageName}/tanstack-start`)})]); console.log("public exports ok")`,
     ],
     installDirectory,
   );
@@ -446,22 +392,7 @@ try {
     throw new Error("Packed pagegraph check did not validate the representative consumer config");
   }
 
-  const fixture = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch(request) {
-      const url = new URL(request.url);
-      if (url.pathname === "/robots.txt") return new Response("User-agent: *\nAllow: /\n");
-      if (url.pathname === "/sitemap.xml") {
-        return new Response("<urlset/>", { headers: { "content-type": "application/xml" } });
-      }
-      if (url.pathname === "/llms.txt") return new Response("# Fixture\n");
-      return new Response(
-        `<!doctype html><title>Representative packed audit fixture</title><meta name="description" content="A representative packed audit fixture with enough descriptive content for deterministic release validation."><link rel="canonical" href="${url.origin}/"><h1>Representative packed audit fixture</h1>`,
-        { headers: { "content-type": "text/html" } },
-      );
-    },
-  });
+  const fixture = serveAuditFixture();
   try {
     const auditOutput = await runSuccessfully(
       [executable, "audit", fixture.url.href, "--allow-private", "--probe-only", "--json"],
@@ -524,7 +455,7 @@ try {
   }
 
   // A Worker or browser bundle resolves build entries to a stub that names the mistake.
-  for (const entry of ["vite", "config", "audit", "tanstack-start", "oxlint", "claims"]) {
+  for (const entry of ["config", "audit", "tanstack-start", "oxlint", "claims"]) {
     const specifier = `${packageName}/${entry}`;
     const runtime = await run(
       [
@@ -542,8 +473,8 @@ try {
       );
     }
   }
-  // The published runtime entries reach only their runtime peers.
-  const runtimeImports = async (entry: string): Promise<Set<string>> => {
+  // Published entries reach only the packages their documentation names.
+  const externalImports = async (entry: string): Promise<Set<string>> => {
     const specifiers = new Set<string>();
     const seen = new Set<string>();
     const pending = [path.join(installedRoot, entry)];
@@ -578,12 +509,17 @@ try {
     ],
     ["dist/tanstack-start/react.js", ["react", "react/jsx-runtime", "@tanstack/react-router"]],
     ["dist/tanstack-start/prerender-worker.js", ["virtual:pagegraph/prerender-server"]],
+    ["dist/config.js", []],
+    ["dist/tanstack-start/index.js", ["vite", "@tanstack/router-generator", /^node:/]],
   ] as const) {
-    const unexpected = [...(await runtimeImports(entry))].filter(
-      (specifier) => !(allowed as ReadonlyArray<string>).includes(specifier),
+    const unexpected = [...(await externalImports(entry))].filter(
+      (specifier) =>
+        !(allowed as ReadonlyArray<string | RegExp>).some((rule) =>
+          typeof rule === "string" ? rule === specifier : rule.test(specifier),
+        ),
     );
     if (unexpected.length > 0)
-      throw new Error(`${entry} imports build-only modules: ${unexpected.join(", ")}`);
+      throw new Error(`${entry} imports undeclared modules: ${unexpected.join(", ")}`);
   }
 
   const core = await runSuccessfully(
@@ -605,9 +541,16 @@ try {
     `
     import { checkGraph, pageHeads, defineFacts, fact } from "pagegraph";
     import { createSeo } from "pagegraph/react";
+    import { Audit, compareAuditReports } from "pagegraph/audit";
+    import { claimsFamily, claimsInput } from "pagegraph/claims";
     import { defineSeoConfig } from "pagegraph/config";
+    import { Decision } from "effect/ai";
     import { markdownRequest } from "pagegraph/tanstack-start/markdown";
-    void [checkGraph, pageHeads, defineFacts({ count: fact.number(1) }), createSeo, defineSeoConfig, markdownRequest];
+    const rules = Decision.make({
+      input: claimsInput,
+      decisions: { unsupported: Decision.probability({ instructions: "Unsupported?" }) },
+    });
+    void [checkGraph, pageHeads, defineFacts({ count: fact.number(1) }), createSeo, defineSeoConfig, markdownRequest, Audit, compareAuditReports, claimsFamily(rules)];
   `,
   );
   await runSuccessfully(
@@ -645,7 +588,9 @@ try {
     await Bun.write(manifestPath, originalManifest);
   }
 
-  console.log(`Validated ${packed.filename} from an isolated temporary consumer`);
+  console.log(
+    `Validated ${packed.filename} from isolated consumers, the README quick start, and a CLI-only install`,
+  );
 } finally {
   await rm(temporary, { recursive: true, force: true });
 }

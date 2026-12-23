@@ -11,16 +11,19 @@ bun run test:artifact
 
 The install-time `prepare` hook builds the package so local consumers can resolve its exports.
 
-| Command           | Contract                                                                                                                                                               |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`           | Check formatting, lint, source/tests/automation types, and normal offline tests.                                                                                       |
-| `build`           | Build the supported library entries, declarations, and standalone CLI.                                                                                                 |
-| `test:artifact`   | Pack (including the prepack build), install an isolated consumer, and verify exports, types, CLI behavior, and runtime import boundaries. Requires registry downloads. |
-| `release:check`   | Run `check` and `test:artifact` serially; all publication gates.                                                                                                       |
-| `release:version` | Prepare Tegami version metadata. Review manifest, changelog, and publish-lock changes.                                                                                 |
-| `release:publish` | Run the gated Tegami CI version-PR/publication route used by the Publish workflow.                                                                                     |
+| Command           | Contract                                                                                                                                                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`           | Check formatting, lint, source/tests/automation types, and normal offline tests.                                                                                                                                                         |
+| `build`           | Build the supported library entries, declarations, and standalone CLI.                                                                                                                                                                   |
+| `test:artifact`   | Pack (including the prepack build), then verify exports, types, CLI behavior, and runtime import boundaries from an isolated consumer, the README quick start in a fresh Start app, and a CLI-only install. Requires registry downloads. |
+| `release:check`   | Run `check` and `test:artifact` serially; all publication gates.                                                                                                                                                                         |
+| `release:version` | Prepare Tegami version metadata. Review manifest, changelog, and publish-lock changes.                                                                                                                                                   |
+| `release:publish` | Run the gated Tegami CI version-PR/publication route used by the Publish workflow.                                                                                                                                                       |
 
 `format` writes formatting; `format:check`, `lint`, `typecheck`, and `test` can also run separately.
+The quick start check writes the README's own code blocks into `tests/fixtures/quick-start-app`, so a
+block that opens with a `// <path>` comment must be a complete file.
+
 Normal tests use temporary fixtures, local servers, and scripted model responses rather than live
 provider accounts. Keep generated fixture output out of commits.
 

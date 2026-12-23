@@ -19,7 +19,7 @@ export interface Rejection {
 /** Tokens a low-effort model may think with before it writes. */
 const REASONING_TOKENS = 4000;
 
-const languageName = (tag: string): string =>
+export const languageName = (tag: string): string =>
   new Intl.DisplayNames(["en"], { type: "language" }).of(tag) ?? tag;
 
 export function translationInstructions(

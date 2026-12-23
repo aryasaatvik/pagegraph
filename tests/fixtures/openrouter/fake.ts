@@ -14,6 +14,8 @@ interface Script {
   /** Dollars reported for each call. `null` leaves the cost out. */
   readonly cost?: number | null;
   readonly offline?: boolean;
+  /** Translations the decision model calls different in amount. */
+  readonly changedMeaning?: ReadonlyArray<string>;
 }
 
 const directory = process.env["OPENROUTER_FAKE"];
@@ -58,6 +60,19 @@ const complete = (content: string) => ({
   },
 });
 
+const DIFFERENCES = ["amount", "negation", "name", "claim", "condition", "plural"];
+const decide = (body: string) => ({
+  model: "typesafe/jev-1.16",
+  answers: Object.fromEntries(
+    DIFFERENCES.map((name) => {
+      const isChanged =
+        name === "amount" && script.changedMeaning?.some((text) => body.includes(text)) === true;
+      return [name, { type: "noul", noul: isChanged ? 0.93 : 0.02 }];
+    }),
+  ),
+  usage: { input_tokens: 1100, output_tokens: 6 },
+});
+
 const answer = (source: string): string => {
   const answers = script.answers?.[source];
   const turn = asked.get(source) ?? 0;
@@ -69,6 +84,11 @@ const fake = async (input: string | URL | Request, init?: RequestInit): Promise<
   const request = new Request(input, init);
   if (script.offline === true) throw new TypeError("offline");
   if (request.url === "https://openrouter.ai/api/v1/models") return Response.json(models);
+  if (request.url === "https://openrouter.ai/api/v1/systemone") {
+    const body = await request.text();
+    appendFileSync(join(directory, "decisions.jsonl"), `${body}\n`);
+    return Response.json(decide(body));
+  }
   if (request.url !== "https://openrouter.ai/api/v1/chat/completions")
     throw new Error(`Unexpected request to ${request.url}`);
   const body = (await request.json()) as {
@@ -78,11 +98,7 @@ const fake = async (input: string | URL | Request, init?: RequestInit): Promise<
   const [system, user] = body.messages.map(({ content }) =>
     typeof content === "string" ? content : content.map(({ text }) => text).join(""),
   );
-  const {
-    messages: _messages,
-    response_format: _format,
-    ...settings
-  } = body as Record<string, unknown>;
+  const { messages: _messages, ...settings } = body as Record<string, unknown>;
   const page = JSON.parse(user ?? "") as {
     copy: ReadonlyArray<{ id?: string; source: string }>;
   };

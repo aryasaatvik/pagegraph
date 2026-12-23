@@ -1,13 +1,17 @@
 /**
- * The meaning family: whether one translation still says what its source says.
- *
- * An experiment, not part of the CLI. `scripts/meaning.ts` measures it on a committed error set.
+ * The meaning family: whether one translation still says what its source says. It advises a
+ * reviewer. `scripts/meaning.ts` measures it on a committed set of planted errors.
  */
 
 import * as Schema from "effect/Schema";
 import { Decision } from "effect/ai";
 
 import { defineDecisionFamily } from "../run";
+
+/** Pinned to the model that was measured. */
+export const MEANING_MODEL = "typesafe/jev-1.16";
+/** A difference at least this likely is reported. */
+export const MEANING_CUTOFF = 0.5;
 
 /** One source and its translation, asked about alone. */
 export const MeaningInput = Schema.Struct({

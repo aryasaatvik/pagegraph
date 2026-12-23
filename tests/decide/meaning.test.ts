@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { errorSet, trials } from "../../scripts/meaning";
+import { BAR, errorSet, replay, summarize, trials } from "../../scripts/meaning";
 import { translationProblem } from "../../src/languages/message";
 
 describe("the Spanish error set", () => {
@@ -34,5 +34,11 @@ describe("the Spanish error set", () => {
   it("measures on copy the questions were not written against", () => {
     const seen = new Set(errorSet.development.map(({ source }) => source));
     expect(errorSet.measured.filter(({ source }) => seen.has(source))).toEqual([]);
+  });
+
+  it("passes the bar from its committed answers", async () => {
+    const { caught, falseAlarms } = summarize(await replay(measured));
+    expect(caught).toBeGreaterThanOrEqual(BAR.caught);
+    expect(falseAlarms).toBeLessThanOrEqual(BAR.falseAlarms);
   });
 });

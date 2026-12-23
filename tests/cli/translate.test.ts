@@ -189,6 +189,7 @@ describe("pagegraph translate", { timeout: 60_000 }, () => {
       model: "anthropic/claude-sonnet-5.6",
       reasoning: { effort: "low" },
       provider: { max_price: { prompt: "2", completion: "10" } },
+      response_format: { json_schema: { strict: true } },
     });
     expect(call?.authorization).toBe("Bearer test-key");
     expect(result.stdout + result.stderr).not.toContain("test-key");
@@ -397,6 +398,40 @@ describe("pagegraph translate review", { timeout: 60_000 }, () => {
     expect(run(["translate", "review", "--page", "/about"], null).stdout).toContain(
       "  Sobre nosotros\n  approved: Quiénes somos",
     );
+  });
+});
+
+describe("pagegraph translate review --meaning", { timeout: 60_000 }, () => {
+  const decisions = (): number => {
+    try {
+      return readFileSync(join(root, "fake/decisions.jsonl"), "utf8").trim().split("\n").length;
+    } catch {
+      return 0;
+    }
+  };
+
+  it("marks likely differences once, then replays them without a key", () => {
+    script({ changedMeaning: ["[Pricing]"] });
+    run(["translate"]);
+    const review = ["translate", "review", "--page", "/pricing", "--meaning"];
+    expect(run(review, null).stderr).toContain("set OPENROUTER_API_KEY");
+    const first = run(review);
+    expect(first.stdout).toContain("  Pricing\n  [Pricing]\n  may differ in amount: 0.93");
+    expect(first.stdout).toContain("1 may not mean what the English says.");
+    expect(decisions()).toBe(5);
+    const replayed = run([...review, "--json"], null).json()["translations"];
+    expect(replayed).toHaveLength(5);
+    expect(replayed).toContainEqual(
+      expect.objectContaining({ source: "Pricing", meaning: { amount: 0.93 } }),
+    );
+    expect(replayed).toContainEqual(expect.objectContaining({ source: "Buy", meaning: {} }));
+
+    // Only a new translation is asked about, and the answer it replaced can go.
+    change("Pricing", { translation: "Precios" });
+    expect(run(review).stdout).not.toContain("may differ");
+    expect(decisions()).toBe(6);
+    expect(run(["translate", "prune"], null).stdout).toContain("Removed 1 unused meaning answer");
+    expect(run(review, null).status).toBe(0);
   });
 });
 

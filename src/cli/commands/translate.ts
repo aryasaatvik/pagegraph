@@ -9,6 +9,7 @@ import * as Flag from "effect/cli/Flag";
 
 import { globToRegExp } from "../../core/checks";
 import { replaceFile } from "../../decide/cache";
+import { answerUsage, removeAnswers } from "../../decide/usage";
 import { apiKey } from "../../decide/provider";
 import {
   encodeLocale,
@@ -26,6 +27,7 @@ import {
 } from "../../tanstack-start/languages/config";
 import { localePath, readLocale } from "../../tanstack-start/languages/translations";
 import { countWords, planTranslations, type PendingMessage } from "../../translate/plan";
+import { checkMeaning, meaningAnswersInUse } from "../../translate/meaning";
 import { translationInstructions, translationPrompt } from "../../translate/prompt";
 import type { TranslationModel } from "../../translate/provider";
 import { runTranslations, type RejectedMessage } from "../../translate/run";
@@ -439,6 +441,19 @@ interface ReviewItem {
   readonly approved?: string;
 }
 
+/** Usable translations no one has approved, on the pages of `targets`. */
+const reviewItems = (targets: ReadonlyArray<Target>): ReadonlyArray<ReviewItem> =>
+  targets.flatMap(({ language, locale, pages }) =>
+    Object.entries(locale.messages).flatMap(([id, message]): ReadonlyArray<ReviewItem> => {
+      const { source, translation, reviewed } = message;
+      const shown = message.pages.filter((page) => pages.includes(page));
+      if (shown.length === 0 || translation === "" || isReviewed(message)) return [];
+      if (translationProblem(source, translation) !== undefined) return [];
+      const approved = reviewed === "" ? {} : { approved: reviewed };
+      return [{ language, id, pages: shown, source, translation, ...approved }];
+    }),
+  );
+
 /** Names exactly the texts a listing showed, so approving cannot cover one that changed since. */
 const reviewCode = (items: ReadonlyArray<ReviewItem>): string =>
   contentHash(items.map(({ language, id, translation }) => [language, id, translation])).slice(
@@ -453,6 +468,10 @@ const reviewCommand = Command.make("review", {
     Flag.withDescription("Approve what the last listing showed, by the code it printed"),
     Flag.optional,
   ),
+  meaning: Flag.Boolean("meaning").pipe(
+    Flag.withDescription("Ask a model which translations may not mean what the English says"),
+    Flag.withDefault(false),
+  ),
   json: jsonFlag,
 }).pipe(
   Command.withDescription("List translations to review beside their English, and approve them"),
@@ -465,36 +484,46 @@ const reviewCommand = Command.make("review", {
   ]),
   Command.withHandler(
     Effect.fnUntraced(function* (flags) {
-      const { root, targets } = yield* loadTargets(flags);
-      const items = targets.flatMap(({ language, locale, pages }) =>
-        Object.entries(locale.messages).flatMap(([id, message]): ReadonlyArray<ReviewItem> => {
-          const { source, translation, reviewed } = message;
-          const shown = message.pages.filter((page) => pages.includes(page));
-          if (shown.length === 0 || translation === "" || isReviewed(message)) return [];
-          if (translationProblem(source, translation) !== undefined) return [];
-          const approved = reviewed === "" ? {} : { approved: reviewed };
-          return [{ language, id, pages: shown, source, translation, ...approved }];
-        }),
-      );
+      const { root, targets, openrouter } = yield* loadTargets(flags);
+      const items = reviewItems(targets);
       const code = reviewCode(items);
-      if (Option.isNone(flags.approve))
+      if (Option.isNone(flags.approve)) {
+        const meaning = flags.meaning
+          ? yield* checkMeaning(root, items, openrouter).pipe(
+              Effect.mapError((error) => new SeoCliError({ message: error.message })),
+            )
+          : undefined;
+        const listed = items.map((item, index) =>
+          meaning === undefined ? item : { ...item, meaning: meaning[index] ?? {} },
+        );
+        const changed = meaning?.filter((entry) => Object.keys(entry).length > 0).length;
         return yield* flags.json
-          ? printJson({ code: items.length === 0 ? null : code, translations: items })
+          ? printJson({ code: items.length === 0 ? null : code, translations: listed })
           : printText(
               items.length === 0
                 ? "Nothing to review."
                 : [
-                    ...items.map((item) =>
+                    ...listed.map((item) =>
                       [
                         `${item.language} ${item.pages.join(", ")}`,
                         `  ${item.source}`,
                         `  ${item.translation}`,
                         ...(item.approved === undefined ? [] : [`  approved: ${item.approved}`]),
+                        ...("meaning" in item
+                          ? Object.entries(item.meaning).map(
+                              ([difference, probability]) =>
+                                `  may differ in ${difference}: ${probability.toFixed(2)}`,
+                            )
+                          : []),
                       ].join("\n"),
                     ),
+                    ...(changed === undefined
+                      ? []
+                      : [`${changed} may not mean what the English says. Read the rest too.`]),
                     `${items.length} translation(s). To approve all of them, run this again with --approve ${code}. To approve one, copy its translation into reviewed in the language file.`,
                   ].join("\n\n"),
             );
+      }
       if (flags.approve.value !== code)
         return yield* new SeoCliError({
           message:
@@ -534,7 +563,7 @@ const pruneCommand = Command.make("prune", {
   ),
   json: jsonFlag,
 }).pipe(
-  Command.withDescription("Remove translations whose English is on no page any more"),
+  Command.withDescription("Remove translations and meaning answers nothing uses any more"),
   Command.withHandler(
     Effect.fnUntraced(function* ({ language: only, dryRun, json }) {
       const { root, targets } = yield* loadTargets({ language: only, page: [] });
@@ -550,14 +579,25 @@ const pruneCommand = Command.make("prune", {
         language,
         ...pruneLocale(locale),
       }));
-      if (!dryRun)
+      // An answer does not say its language, so one language's run cannot tell which are unused.
+      const { cache, uses } = meaningAnswersInUse(root, reviewItems(targets));
+      const answers =
+        only.length > 0
+          ? []
+          : (yield* answerUsage(cache, "review", uses).pipe(
+              Effect.mapError((error) => new SeoCliError({ message: error.message })),
+            )).unused;
+      if (!dryRun) {
         for (const { language, removed } of results)
           if (removed.length > 0)
             yield* updateFile(root, language, (locale) => pruneLocale(locale).locale);
+        yield* removeAnswers(cache, answers);
+      }
       const verb = dryRun ? "Would remove" : "Removed";
       yield* json
         ? printJson({
             dryRun,
+            answers: answers.length,
             languages: results.map(({ language, removed, kept }) => ({
               language,
               removed: removed.map(({ source, translation }) => ({ source, translation })),
@@ -565,12 +605,15 @@ const pruneCommand = Command.make("prune", {
             })),
           })
         : printText(
-            results
-              .flatMap(({ language, removed, kept }) => [
+            [
+              ...results.flatMap(({ language, removed, kept }) => [
                 `${language}: ${verb} ${removed.length} unused message(s).${kept === 0 ? "" : ` Kept ${kept} that changed English still needs; run pagegraph translate first.`}`,
                 ...removed.map(({ source }) => `  ${JSON.stringify(source)}`),
-              ])
-              .join("\n"),
+              ]),
+              ...(answers.length === 0
+                ? []
+                : [`${verb} ${answers.length} unused meaning answer(s).`]),
+            ].join("\n"),
           );
     }),
   ),

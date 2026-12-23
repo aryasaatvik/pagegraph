@@ -16,14 +16,16 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { answerFile, type DecisionCache } from "../src/decide/cache";
-import { meaningFamily, type MeaningInput } from "../src/decide/families/meaning";
+import {
+  MEANING_CUTOFF,
+  MEANING_MODEL,
+  meaningFamily,
+  type MeaningInput,
+} from "../src/decide/families/meaning";
 import { decisionModelLayer } from "../src/decide/provider";
 import { decisionUses, replayDecisions, runDecisions } from "../src/decide/run";
 
-/** Pinned, so an answer always comes from the model that was measured. */
-export const MODEL = "typesafe/jev-1.16";
-/** Fixed before measuring. */
-export const CUTOFF = 0.5;
+/** What the check must reach to ship, set before measuring. */
 export const BAR = { caught: 0.9, falseAlarms: 0.05 };
 /** Dollars per input token. Output is free. Read from OpenRouter's model list. */
 const INPUT_PRICE = 0.021 / 1_000_000;
@@ -73,8 +75,8 @@ export const trials = (set: "development" | "measured"): ReadonlyArray<Trial> =>
 const options = (chosen: ReadonlyArray<Trial>) => ({
   family: meaningFamily,
   inputs: chosen.map(({ input }) => input),
-  model: MODEL,
-  threshold: CUTOFF,
+  model: MEANING_MODEL,
+  threshold: MEANING_CUTOFF,
   cache,
 });
 
@@ -127,7 +129,7 @@ const main = async (): Promise<void> => {
   if (values.ask && unanswered.length > 0) {
     if (bound > SPEND_LIMIT) throw new Error(`That could pass the $${SPEND_LIMIT} limit`);
     const report = await Effect.runPromise(
-      runDecisions(options(unanswered)).pipe(Effect.provide(decisionModelLayer(MODEL))),
+      runDecisions(options(unanswered)).pipe(Effect.provide(decisionModelLayer(MEANING_MODEL))),
     );
     const tokens = report.resolved.reduce((sum, { usage }) => sum + (usage?.inputTokens ?? 0), 0);
     console.log(`Asked with ${tokens} tokens · $${(tokens * INPUT_PRICE).toFixed(5)}`);

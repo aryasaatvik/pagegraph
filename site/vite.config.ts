@@ -55,12 +55,14 @@ export default defineConfig({
         viteEnvironment: { name: "ssr" },
         prerenderWorker: {
           // The build-only capture Worker wraps the compiled Start server. Only the deployed
-          // Worker may hold assets or custom domains, so those stay off this copy.
-          config: ({ entryWorkerConfig: { assets: _assets, domains: _domains, ...worker } }) => ({
+          // Worker may hold assets, their binding or custom domains, so those stay off this copy.
+          config: ({
+            entryWorkerConfig: { assets: _assets, domains: _domains, env: _env, ...worker },
+          }) => ({
             ...worker,
             name: "pagegraph-site-prerender",
             entrypoint: "pagegraph/tanstack-start/prerender-worker",
-            env: { ...worker.env, TSS_PRERENDERING: { type: "json", value: "true" } },
+            env: { TSS_PRERENDERING: { type: "json", value: "true" } },
           }),
         },
       }),
@@ -79,6 +81,7 @@ export default defineConfig({
         { path: "/robots.txt" },
         { path: "/sitemap.xml" },
         { path: "/llms.txt" },
+        { path: "/llms-full.txt" },
         ...docsUrls.flatMap((url) => [{ path: url }, { path: `${url}.md` }]),
       ],
     }),

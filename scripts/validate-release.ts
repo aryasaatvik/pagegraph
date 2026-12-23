@@ -268,7 +268,7 @@ try {
       "-e",
       `
       const m = await import("pagegraph/claims");
-      for (const name of ["claimsFamily", "claimsInputs", "resolveClaimsDocuments", "claimsRunOptions", "runClaims", "replayClaims"]) {
+      for (const name of ["claimsFamily", "claimsInputs", "resolveClaimsDocuments", "claimsRuns", "runClaims", "replayClaims"]) {
         if (typeof m[name] !== "function") throw new Error("Claims export missing: " + name);
       }
       if (!m.claimsInput) throw new Error("Claims input schema missing");

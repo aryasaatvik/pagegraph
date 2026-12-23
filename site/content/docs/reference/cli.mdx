@@ -48,6 +48,7 @@ pagegraph robots                # print robots.txt
 | `audit <url...>`                 | Audits any website without `pagegraph.config.ts`                             |
 | `init`                           | Scaffolds the shared agent preset under `.pagegraph/agent`                   |
 | `claims check`                   | Asks for missing claims answers and replays committed ones                   |
+| `claims prune`                   | Deletes committed claims answers that no recorded environment uses           |
 | `markdown show`, `find`, `lock`  | Inspects captured Markdown documents and maintains `markdown.lock.json`      |
 | `skills list`, `skills get core` | Prints the bundled TanStack Start integration skill                          |
 
@@ -95,5 +96,6 @@ Stdout is data, stderr is status. `pagegraph check --json | jq` just works. Chec
 | `--limit`                        | `links verify`, `links candidates`, workflows     | Bound the crawl, plan or result count                                  |
 | `--rendered <path>`              | `links verify`, `links candidates`                | Replay a saved rendered edge set instead of crawling                   |
 | `--from <run-dir\|run-id>`       | workflow commands                                 | Resume a prior run                                                     |
-| `--dev <origin>`                 | `markdown`, `claims check`                        | Use the development bundle instead of the build                        |
+| `--dev <origin>`                 | `markdown`, `claims`                              | Use the development bundle instead of the build                        |
 | `--refresh`                      | `claims check`, workflows                         | Ask again and replace cached answers                                   |
+| `--environment <name>`           | `claims prune`                                    | Name every environment whose answers to keep; repeatable               |

@@ -1,3 +1,87 @@
+## pagegraph@0.19.0
+
+### Install PageGraph with `bun add pagegraph`
+
+That's all a TanStack Start app needs. The Vite plugin and CLI bundle Effect, so your app can
+omit `effect` or pin its own version. PageGraph now installs `@tanstack/router-generator` as a
+regular dependency. Framework peers are optional, so you can run `pagegraph --version` and
+`pagegraph audit <url>` without Vite or TanStack Start.
+
+Remove `effect`, `@effect/platform-bun`, `@effect/ai-typesafe` and `@tanstack/router-generator`
+if you installed them only for PageGraph. Keep `effect` if you use `pagegraph/audit` or
+`pagegraph/claims`. Both exchange Effect values with your code and now accept `^4.0.6`
+(previously `^4.1.2`).
+
+### Breaking change — PageGraph now supports only TanStack Start
+
+You can still run `pagegraph audit` on any website.
+
+- **Replace `viteGraphLoader`.** `pagegraph/config` no longer exports it or the types
+  `ViteGraphLoaderOptions` and `GraphLoaderInput`. Import `pagegraph` and `tanstackStartGraph`
+  from `pagegraph/tanstack-start`. Register `pagegraph()` in `vite.config.ts` and set
+  `loadGraph: tanstackStartGraph({ root: import.meta.dirname })` in your PageGraph config.
+- **Replace `pagegraph/vite`.** The entry point is gone. Replace `seoRouteConfig(options)`
+  with `pagegraph({ origin, routeConfig: options })`. Move `routesDirectory` to the top level
+  of `pagegraph()` and keep all other options in `routeConfig`.
+- **Update custom `loadGraph` functions.** Read the evaluation settings (`command`, `mode`)
+  from the first argument instead of the second. Only `viteGraphLoader` used the old first
+  argument.
+
+### Load routes that import stylesheets and assets
+
+`pagegraph check` and other graph commands now load routes that import `styles.css?url`, CSS
+modules or images. They run your Vite plugins' `buildStart` hooks, so a failed route coverage
+gate now fails `pagegraph check`. Remove `server.perEnvironmentStartEndDuringDev` from
+`vite.config.ts` if you set it only for PageGraph.
+
+### Breaking change — pass the preview origin when calling crawler helpers directly
+
+With `indexable: false`, sitemap.xml and llms.txt no longer fall back to the configured origin.
+Use `GET: sitemapXml` and `GET: llmsTxt()` to use the request origin. For direct calls, pass
+`{ origin }` to `sitemapXml` or `llmsTxt`, or pass the request context to the handler.
+Without either, sitemap.xml is empty and llms.txt links are root-relative.
+
+`robotsTxt`, `sitemapXml`, `llmsTxt` and `llmsSection` now accept `{ origin, indexable }` at
+runtime. If you pass a different origin from the configured one, `robotsTxt` disallows all
+crawlers unless you also pass `indexable: true`.
+
+### Omit the search target on sites without search
+
+Remove any placeholder `searchPath` you added to satisfy the type. Both `website` and
+`website.searchPath` are optional in `createSeo`. Without `searchPath`, the WebSite JSON-LD
+omits `SearchAction`.
+
+### Check titles and descriptions on routes that declare a `head`
+
+`duplicate-title`, `duplicate-description` and `description-length` now check these routes.
+PageGraph compares titles after applying the title template. The new `title-length` rule
+flags titles under 10 or over 70 characters.
+
+All four rules issue editorial warnings and never fail `pagegraph check`. If your tests
+expect `checkGraph` to return no violations, you may need to use `hasStructuralViolations`
+instead.
+
+### Distinguish failed requests from missing metadata
+
+If you compare reports with `pagegraph diff`, take a new baseline. `pagegraph audit` now
+reports `fetch-failed` when it can't fetch a page, `fetch-blocked` for HTTP 401, 403, 407,
+429 or 451, and `http-status` for other unsuccessful responses. It skips missing-title,
+missing-description and missing-canonical findings for those pages.
+
+The audit now decodes titles, descriptions and canonical URLs before measuring or comparing
+them, so `&#x27;` counts as one character.
+
+### Breaking change — the installed `pagegraph` command now defaults to Node
+
+Use `bunx --bun pagegraph` to keep running the CLI on Bun. If Node isn't installed, no change
+is needed. Bun runs the command itself.
+
+To run on Node, remove enums, `.tsx` imports and `tsconfig.json` path aliases from
+`pagegraph.config.ts`. Node strips types without compiling the config.
+
+The CLI supports Node `^22.19.0 || >=24` and Bun with the same commands and output. Both
+support relative imports without extensions and read `.env` files from the working directory.
+
 ## pagegraph@0.18.2
 
 ### Make the Organization contact point optional

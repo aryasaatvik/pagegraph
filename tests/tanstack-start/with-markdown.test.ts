@@ -100,7 +100,7 @@ describe("a page with a twin", () => {
     expect(await response.text()).toBe("# Pricing");
     expect(Object.fromEntries(response.headers)).toEqual({
       "cache-control": "private, no-cache",
-      "content-location": "/pricing.md",
+      "content-location": "/pricing.md?utm_source=x",
       "content-type": "text/markdown; charset=utf-8",
       link: '</pricing>; rel="canonical"',
       vary: "Accept",
@@ -113,6 +113,15 @@ describe("a page with a twin", () => {
     expect(response.headers.get("cache-control")).toBe("public, s-maxage=3600");
     expect(response.headers.get("cloudflare-cdn-cache-control")).toBe("max-age=3600");
     expect(response.headers.get("vary")).toBeNull();
+  });
+
+  it("passes the query on to the twin at both URLs", async () => {
+    await get("/pricing?plan=team", "text/markdown");
+    await get("/pricing.md?plan=team", "*/*");
+    expect(app.mock.calls.map(([request]) => request.url)).toEqual([
+      "https://example.com/pricing.md?plan=team",
+      "https://example.com/pricing.md?plan=team",
+    ]);
   });
 
   it("refuses a client that takes neither format", async () => {
@@ -258,15 +267,16 @@ describe("llms-full.txt", () => {
           ? llmsFullTxt(options)({ request })
           : app(request),
     });
-    return get("/llms-full.txt", "*/*", { server, headers: { cookie: "session=1" } });
+    return get("/llms-full.txt?plan=team", "*/*", { server, headers: { cookie: "session=1" } });
   };
 
-  it("joins the public twins of the pages llms.txt lists, without the requester's cookies", async () => {
+  it("joins the public twins of the pages llms.txt lists, without the requester's cookies or query", async () => {
     const response = await serve({ sections: ["# More\n\nElsewhere."] });
     expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
     expect(await response.text()).toBe(
       "# Home\n\n---\n\n# Pricing\n\n---\n\n# Private\n\n# More\n\nElsewhere.\n",
     );
+    expect(app.mock.calls.map(([request]) => new URL(request.url).search)).toEqual(["", "", ""]);
   });
 
   it("links the pages that do not fit", async () => {

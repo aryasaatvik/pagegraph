@@ -288,8 +288,11 @@ export function withMarkdown(
       return callApp(incoming);
     };
 
-    /** A page's twin, wherever it comes from. The answer to a missing one is not Markdown. */
-    const fetchTwin = async (page: SeoNode, requested?: Headers): Promise<Response> => {
+    /**
+     * A page's twin, wherever it comes from, for the client's own headers and query when `asked` is
+     * given. The answer to a missing one is not Markdown.
+     */
+    const fetchTwin = async (page: SeoNode, asked?: Request): Promise<Response> => {
       if (page.markdown === "rendered" && isCapturing() && markdown !== null) {
         try {
           const document = await capturePage(page.path, markdown.origin, request, options);
@@ -300,14 +303,15 @@ export function withMarkdown(
           return captureFailure(page.path, cause);
         }
       }
-      const headers = new Headers(requested);
+      const headers = new Headers(asked?.headers);
       // Start answers 406 rather than 404 for a missing route unless the client takes anything.
       headers.set("accept", "text/markdown, */*;q=0.1");
       const url = new URL(twinPath(page.path), request.url);
+      if (asked !== undefined) url.search = new URL(asked.url).search;
       return serve(new Request(url, { headers, signal: request.signal }));
     };
 
-    /** Public copies only: the requester's cookies and conditions stay out of `llms-full.txt`. */
+    /** Public copies only: the requester's cookies, conditions and query stay out of `llms-full.txt`. */
     const readTwin = async (path: string): Promise<Response> => {
       const page = seoGraph().nodes.get(path);
       if (page === undefined) return notFound();
@@ -336,7 +340,7 @@ export function withMarkdown(
 
     const { page, isTwin } = url;
     if (isTwin) {
-      const twin = await fetchTwin(page, request.headers);
+      const twin = await fetchTwin(page, request);
       return respond(request, twin, (headers) => {
         if (isMarkdown(twin)) describeTwin(headers, page);
       });
@@ -359,12 +363,15 @@ export function withMarkdown(
             );
         });
       }
-      const twin = await fetchTwin(page, request.headers);
+      const twin = await fetchTwin(page, request);
       if (isMarkdown(twin))
         return respond(request, twin, (headers) => {
           describeTwin(headers, page);
           varyOnAccept(headers);
-          headers.set("content-location", urlPath(twinPath(page.path)));
+          headers.set(
+            "content-location",
+            `${urlPath(twinPath(page.path))}${new URL(request.url).search}`,
+          );
           keepPrivate(headers);
         });
       if (twin.status >= 500) return respond(request, twin, varyOnAccept);

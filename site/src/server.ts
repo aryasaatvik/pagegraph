@@ -1,5 +1,6 @@
 import handler from "@tanstack/react-start/server-entry";
-import { markdownRequest } from "pagegraph/tanstack-start/markdown";
+import { env } from "cloudflare:workers";
+import { withMarkdown } from "pagegraph/tanstack-start/markdown";
 
 import { SITE_ORIGIN } from "./lib/seo";
 
@@ -25,10 +26,9 @@ async function docsMarkdown(request: Request): Promise<Response | undefined> {
   );
 }
 
-export default {
-  async fetch(request: Request) {
-    return (
-      (await markdownRequest(request)) ?? (await docsMarkdown(request)) ?? handler.fetch(request)
-    );
-  },
+const app = {
+  fetch: async (request: Request) => (await docsMarkdown(request)) ?? handler.fetch(request),
 };
+
+/** Pages with a Markdown twin answer `Accept: text/markdown` with it. */
+export default withMarkdown(app, { assets: env.ASSETS });

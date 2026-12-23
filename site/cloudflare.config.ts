@@ -1,4 +1,4 @@
-import { defineConfig } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 
 export default defineConfig({
   worker: {
@@ -9,6 +9,11 @@ export default defineConfig({
     domains: ["pagegraph.arya.sh"],
     observability: { enabled: true },
     // Canonical URLs carry no trailing slash; prerendered pages are written as <path>/index.html.
-    assets: { htmlHandling: "drop-trailing-slash" },
+    // Pages with a Markdown twin reach the Worker, which picks the format; other files skip it.
+    assets: {
+      htmlHandling: "drop-trailing-slash",
+      runWorkerFirst: ["/", "/docs", "/docs/*"],
+    },
+    env: { ASSETS: bindings.assets() },
   },
 });

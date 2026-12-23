@@ -6,5 +6,5 @@ packages:
 
 ### `llms.txt` leaves out `noindex` pages
 
-`llms.txt` and `llms-full.txt` no longer list a page whose robots value is `noindex` or `none`,
-even when its route sets `llms`. Its Markdown twin still works.
+`llms.txt` and `llms-full.txt` omit pages whose robots value is `noindex` or `none`, even when
+the route sets `llms`. You can still request the page's Markdown twin.

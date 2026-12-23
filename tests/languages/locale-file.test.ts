@@ -5,6 +5,7 @@ import {
   encodeLocale,
   localeGaps,
   pageMessages,
+  pruneLocale,
   updateLocale,
   type LocaleFile,
 } from "../../src/languages/locale-file";
@@ -13,17 +14,27 @@ import { messageId } from "../../src/languages/message";
 const message = (source: string) => ({ id: messageId([source]), source });
 const key = (source: string) => messageId([source]).slice(0, 16);
 const nav = message("Pricing");
-const old = message("Old headline");
+const old = message("Icons for every app");
 const locale: LocaleFile = {
   version: 1,
   messages: {
-    [old.id]: { source: old.source, translation: "Titular", reviewed: true, pages: ["/pricing"] },
-    [nav.id]: { source: nav.source, translation: "Precios", reviewed: true, pages: ["/pricing"] },
+    [old.id]: {
+      source: old.source,
+      translation: "Titular",
+      reviewed: "Titular",
+      pages: ["/pricing"],
+    },
+    [nav.id]: {
+      source: nav.source,
+      translation: "Precios",
+      reviewed: "Precios",
+      pages: ["/pricing"],
+    },
   },
 };
 const updated = updateLocale(locale, [
   { path: "/features", messages: [nav], problems: [] },
-  { path: "/pricing", messages: [nav, message("New headline")], problems: [] },
+  { path: "/pricing", messages: [nav, message("Get started today")], problems: [] },
 ]);
 
 describe("a language file", () => {
@@ -31,14 +42,14 @@ describe("a language file", () => {
     expect(updated.messages[nav.id]).toEqual({
       source: "Pricing",
       translation: "Precios",
-      reviewed: true,
+      reviewed: "Precios",
       pages: ["/features", "/pricing"],
     });
     expect(updated.messages[old.id]).toMatchObject({ translation: "Titular", pages: [] });
     expect(localeGaps(updated)).toEqual([
       {
         reason: "missing",
-        source: "New headline",
+        source: "Get started today",
         pages: ["/pricing"],
         problem: "no translation",
       },
@@ -49,7 +60,7 @@ describe("a language file", () => {
   it("does not change when the same copy renders in another order", () => {
     const again = updateLocale(updated, [
       { path: "/features", messages: [nav], problems: [] },
-      { path: "/pricing", messages: [message("New headline"), nav], problems: [] },
+      { path: "/pricing", messages: [message("Get started today"), nav], problems: [] },
     ]);
     expect(encodeLocale(again)).toBe(encodeLocale(updated));
   });
@@ -66,5 +77,87 @@ describe("a language file", () => {
       { reason: "invalid", source: "Pricing", pages: ["/features", "/pricing"] },
       { reason: "missing" },
     ]);
+  });
+});
+
+/** A file as builds left it: `now` is on /pricing, `before` no longer is. */
+const revised = (
+  now: Record<string, string>,
+  before: Record<string, string>,
+  reviewed: Record<string, string> = {},
+): LocaleFile => ({
+  version: 1,
+  messages: Object.fromEntries(
+    [
+      ...Object.entries(before).map((entry) => [...entry, []] as const),
+      ...Object.entries(now).map((entry) => [...entry, ["/pricing"]] as const),
+    ].map(([source, translation, pages]) => [
+      messageId([source]),
+      { source, translation, reviewed: reviewed[source] ?? "", pages },
+    ]),
+  ),
+});
+const gaps = (...args: Parameters<typeof revised>) =>
+  localeGaps(revised(...args)).map(({ reason, problem }) => [reason, problem]);
+
+describe("changed English", () => {
+  it("names the earlier wording when it is clear", () => {
+    expect(
+      gaps({ "Cancel any time.": "" }, { "Cancel at any time.": "Cancela cuando quieras." }),
+    ).toEqual([
+      ["stale", 'English changed since this was translated; it was "Cancel at any time."'],
+    ]);
+    expect(gaps({ "Starter is $12.": "" }, { "Starter is $9.": "Starter cuesta 9 $." })).toEqual([
+      ["stale", expect.stringContaining('"Starter is $9."')],
+    ]);
+  });
+
+  it.each([
+    ["different copy", { "Read the guide": "" }, { "Cancel at any time.": "Cancela." }],
+    ["a wording never translated", { "Cancel any time.": "" }, { "Cancel at any time.": "" }],
+    [
+      "a wording that became another message",
+      { "Cancel at any time!": "¡Cancela!", "Cancel it any other time": "" },
+      { "Cancel at any time.": "Cancela." },
+    ],
+  ])("calls %s missing", (_name, now, before) => {
+    expect(gaps(now, before).map(([reason]) => reason)).toContain("missing");
+    expect(gaps(now, before).map(([reason]) => reason)).not.toContain("stale");
+  });
+
+  it("prefers the newest of equal wordings", () => {
+    const [gap] = localeGaps(
+      revised(
+        { "Plans from $12 a month": "" },
+        { "Plans from $5 a month": "viejo", "Plans from $9 a month": "nuevo" },
+      ),
+    );
+    expect(gap?.previous?.translation).toBe("nuevo");
+  });
+
+  it("is pruned only after the new English is translated", () => {
+    const before = { "Cancel at any time.": "Cancela.", "Old headline": "Titular" };
+    const waiting = pruneLocale(revised({ "Cancel any time.": "" }, before));
+    expect(waiting.removed.map(({ source }) => source)).toEqual(["Old headline"]);
+    expect(waiting.kept).toBe(1);
+    const done = pruneLocale(revised({ "Cancel any time.": "Cancela." }, before));
+    expect(done).toMatchObject({ kept: 0, removed: [{}, {}] });
+    expect(Object.values(done.locale.messages)).toHaveLength(1);
+  });
+});
+
+describe("review", () => {
+  it("covers one exact translation", () => {
+    const now = { Buy: "Comprar" };
+    expect(gaps(now, {})).toEqual([["unreviewed", "translation not reviewed"]]);
+    expect(gaps(now, {}, { Buy: "Comprar" })).toEqual([]);
+    expect(gaps({ Buy: "Compra ya" }, {}, { Buy: "Comprar" })).toEqual([
+      ["unreviewed", "translation changed since it was reviewed"],
+    ]);
+  });
+
+  it("cannot approve a translation that is missing or invalid", () => {
+    expect(gaps({ Buy: "" }, {}, { Buy: "" })[0]?.[0]).toBe("missing");
+    expect(gaps({ Buy: "{x}" }, {}, { Buy: "{x}" })[0]?.[0]).toBe("invalid");
   });
 });

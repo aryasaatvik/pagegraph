@@ -22,7 +22,10 @@ import { normalizePath } from "../../core/links";
 import { renderRobots } from "../../core/projections";
 import { acquireLoadedGraph, loadSeoProjectConfig } from "../load-config";
 import { jsonFlag, printJson, printText, SeoCliError } from "../output";
+import { checkTranslations } from "../../tanstack-start/languages/check";
+import { resolveLanguages } from "../../tanstack-start/languages/config";
 import { replayConfiguredClaims, renderClaimsReport } from "./claims";
+import { cliOperation } from "./markdown";
 import { checkLocalOgImages } from "../og-images";
 import { renderViolations } from "../render";
 
@@ -259,6 +262,12 @@ export const checkCommand = Command.make("check", {
           checkLocalOgImages(graph, loaded.site.origin, project.root, config.ogImage),
         )),
       );
+      const app = loaded.pagegraph;
+      const languages = resolveLanguages(app?.options.languages);
+      if (app !== undefined && languages !== undefined)
+        violations.push(
+          ...(yield* cliOperation(() => checkTranslations(graph, languages, app.root))),
+        );
       let rendered: { readonly site: string; readonly pages: number } | undefined;
       if (Option.isSome(flags.site)) {
         const { documents, sitemap } = yield* renderSite(graph, flags.site.value, renderOptions);

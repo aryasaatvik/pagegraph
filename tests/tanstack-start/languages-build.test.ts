@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -82,13 +82,21 @@ export const Route = createFileRoute("/tours")({
 });
 `;
 
-const fill = async (language: string, texts: Record<string, string>): Promise<void> => {
+const fill = async (
+  language: string,
+  texts: Record<string, string>,
+  isReviewed = true,
+): Promise<void> => {
   const file = join(root, `pagegraph/locales/${language}.json`);
   const locale = decodeLocale(await readFile(file, "utf8"));
   const messages = Object.fromEntries(
     Object.entries(locale.messages).map(([id, message]) => [
       id,
-      { ...message, translation: texts[message.source] ?? "" },
+      {
+        ...message,
+        translation: texts[message.source] ?? "",
+        reviewed: isReviewed ? (texts[message.source] ?? "") : "",
+      },
     ]),
   );
   await writeFile(file, encodeLocale({ ...locale, messages }));
@@ -153,15 +161,20 @@ const build = async (): Promise<string> => {
 };
 
 beforeAll(async () => {
-  await exec("bun", ["run", "build"], { cwd: packageRoot, maxBuffer: 5_000_000 });
   root = await mkdtemp(join(packageRoot, "tests/.markdown-start-"));
   await cp(join(packageRoot, "tests/fixtures/markdown-start-app"), root, {
     recursive: true,
     filter: (file) =>
       !["dist", ".wrangler", "node_modules", "routeTree.gen.ts"].includes(basename(file)),
   });
-  await mkdir(join(root, "node_modules"));
-  await symlink(packageRoot, join(root, "node_modules/pagegraph"), "dir");
+  // A build of its own: build.test.ts replaces the package's `dist` while this app may load it.
+  const installed = join(root, "node_modules/pagegraph");
+  await mkdir(installed, { recursive: true });
+  await cp(join(packageRoot, "package.json"), join(installed, "package.json"));
+  await exec("bun", ["run", "build", "--out-dir", join(installed, "dist")], {
+    cwd: packageRoot,
+    maxBuffer: 5_000_000,
+  });
   await writeFile(join(root, "src/routes/plans.tsx"), page);
   await writeFile(join(root, "src/routes/tours.tsx"), tours);
   await writeFile(

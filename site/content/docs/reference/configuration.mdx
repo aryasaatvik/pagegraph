@@ -22,11 +22,15 @@ Imported from `pagegraph/tanstack-start`.
 | `facts`           | `string`                                                               | Root-relative module exporting the code-owned document facts as `facts`                                                                                                                                                                                                         |
 | `claims`          | `{ rules, model, cutoff, context, scopes, environment, excludeHeads }` | Committed claims answers gate rendered documents and graph heads at build time. See [Gate claims in page copy](/docs/guides/claims-gate)                                                                                                                                        |
 | `ogImage`         | `OgImageResolver`                                                      | Fallback social image resolver. Use the same one in `createSeo`. See [Add per-page Open Graph images](/docs/guides/og-images)                                                                                                                                                   |
-| `languages`       | `{ default, [language]: { status, pages } }`                           | Translated pages. `status` is `"draft"` (`noindex`, for review) or `"live"` (published; the build fails on a missing or invalid translation). `pages` lists graph paths or globs. Translations live in `pagegraph/locales/<language>.json`                                      |
+| `languages`       | `{ default, [language]: { status, pages, translate? } }`               | Set `default` to the source language. For each target language, list graph paths or globs in `pages` and choose a `status`. See below                                                                                                                                           |
 | `exclude`         | `string[]`                                                             | Route-file globs relative to the routes directory. PageGraph skips matching files when building the graph and checking coverage. Their paths stay out of the graph                                                                                                              |
 | `routesDirectory` | `string`                                                               | Relative to the Vite root. Defaults to `src/routes`                                                                                                                                                                                                                             |
 
-`pagegraph()` returns an object with `prerenderPages`, which you pass to TanStack Start's `pages` option when you capture rendered Markdown or set `languages`.
+When you set `languages` or capture rendered Markdown, pass the `prerenderPages` returned by `pagegraph()` to TanStack Start's `pages` option.
+
+Use `status: "draft"` to serve pages for review with `noindex`. Set `status: "live"` to publish them. A live build fails if any translation is missing, invalid, stale (the source changed) or unreviewed (the current text lacks approval).
+
+The build records messages in `pagegraph/locales/<language>.json`. To guide [`pagegraph translate`](/docs/reference/cli#translate), set `translate` per language with `{ model, style, glossary }`.
 
 ### routeConfig
 

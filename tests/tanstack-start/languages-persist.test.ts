@@ -53,12 +53,19 @@ const prepare = async (json: string, status: "draft" | "live") => {
 };
 const persist = async (json: string, status: "draft" | "live" = "draft"): Promise<void> =>
   (await prepare(json, status)).persistCopy();
-const translate = async (translations: Record<string, string>): Promise<void> => {
+const translate = async (
+  translations: Record<string, string>,
+  approved: Record<string, string> = {},
+): Promise<void> => {
   const locale = decodeLocale(await readFile(file(), "utf8"));
   const messages = Object.fromEntries(
     Object.entries(locale.messages).map(([id, message]) => [
       id,
-      { ...message, translation: translations[message.source] ?? "" },
+      {
+        ...message,
+        translation: translations[message.source] ?? "",
+        reviewed: approved[message.source] ?? translations[message.source] ?? "",
+      },
     ]),
   );
   await writeFile(file(), encodeLocale({ ...locale, messages }));
@@ -114,6 +121,22 @@ it("publishes a live language only when every message on its pages is translated
   ).rejects.toThrow("/pricing: src/plans.tsx:3: a number in <T>");
   // Only the page's own copy counts.
   await persist(capture("Plans"), "live");
+});
+
+it("publishes only what was reviewed, and only for the English it translated", async () => {
+  await translate({ Buy: "Comprar", Plans: "Planes" }, { Buy: "", Plans: "Tarifas" });
+  await expect(persist(capture("Plans", "Buy"), "live")).rejects.toThrow(
+    /"Plans" \(\/pricing\): translation changed since it was reviewed\n.*"Buy" \(\/pricing\): translation not reviewed/,
+  );
+  await persist(capture("Plans", "Buy"));
+  expect(logger.warn).toHaveBeenCalledWith(
+    "[pagegraph] es: 2 translation(s) not reviewed. Run pagegraph translate review.",
+  );
+  await persist(capture("Plans", "Cancel at any time."));
+  await translate({ Plans: "Planes", "Cancel at any time.": "Cancela cuando quieras." });
+  await expect(persist(capture("Plans", "Cancel any time."), "live")).rejects.toThrow(
+    '"Cancel any time." (/pricing): English changed since this was translated; it was "Cancel at any time."',
+  );
 });
 
 it("records what is missing before it fails, so the author can fill it in", async () => {

@@ -477,9 +477,9 @@ export const Route = createFileRoute("/llms.txt")({
 ```
 
 `llmsSection()` returns the generated section for custom composition. It includes rendered twins
-and explicitly grouped pages, using graph titles and descriptions and `markdown.origin`. Pages
-marked `noindex` are left out. A build that is not indexable links to the host that asked instead,
-or root-relative when called without one.
+and explicitly grouped pages, except those marked `noindex`. It uses graph titles and descriptions
+and builds links from `markdown.origin`. On a non-indexable build, links use the requesting host
+or root-relative paths if no host is available.
 
 Use `llmsFullTxt` to serve full page text in the order pages appear in `llms.txt`.
 It requires `withMarkdown` in your server entry.
@@ -501,8 +501,12 @@ Set `maxBytes` to change the limit.
 
 ## Translated pages
 
-Serve pages in more languages from translations committed to your repository. English pages keep
-their URLs and `/pricing` in Spanish is `/es/pricing`.
+To serve `/pricing` in Spanish at `/es/pricing`, add `es` to `languages`. English pages keep their
+URLs. Start with a draft so you can review the Spanish pages before publishing them.
+
+List the English paths or globs in `pages`. Enable prerendering, pass `graph.prerenderPages` to
+TanStack Start and put `graph` after `tanstackStart()` in the Vite plugins list. Wrap the router
+with `localizeRouter` and the server handler with `withLanguages`.
 
 ```ts
 // vite.config.ts
@@ -524,31 +528,80 @@ import { withLanguages } from "pagegraph/tanstack-start/languages/server";
 export default withLanguages(handler);
 ```
 
-With Markdown twins, wrap both: `withLanguages(withMarkdown(handler, { assets: env.ASSETS }))`.
-Either order works.
+If you serve Markdown twins, use both wrappers in either order, for example
+`withLanguages(withMarkdown(handler, { assets: env.ASSETS }))`.
 
-`vite build` renders each listed page in English, records its messages in
-`pagegraph/locales/es.json` and names the ones without a translation. Fill in `translation` and
-build again. Keep placeholders such as `<0>…</0>` and `{name}`; you can reorder them.
+Set `<html lang>` with `useLanguage()` in your root component. Render page heads with `seo.head`
+or `seo.seoHead`. See [Write translatable copy](#write-translatable-copy) for page text.
+
+Run `vite build`. PageGraph renders each selected page in English, records its messages in
+`pagegraph/locales/es.json` and lists missing translations. Use
+[`pagegraph translate`](#translate-and-review) or fill in each `translation` by hand. Keep every
+placeholder, such as `<0>…</0>` and `{name}`. You can change their order.
 
 ### Draft and live
 
-- **`status: "draft"`** serves the pages for review. They answer `noindex`, a missing or invalid
-  translation shows English, and nothing links search engines or agents to them.
-- **`status: "live"`** publishes them. The build fails while any message on a live page has a missing
-  or invalid translation, and names the message and page.
+- **`status: "draft"`** serves the pages for review with `noindex`. Missing or invalid translations
+  appear in English. Drafts have no Markdown twins and stay out of the sitemap, `hreflang` links,
+  `llms.txt` and `llms-full.txt`.
+- **`status: "live"`** publishes all selected pages in that language. The build names the message
+  and page and fails if a translation is missing, invalid, stale (the English changed) or
+  unreviewed (no one has approved the current translation).
 
-Each live page gets a canonical of its own. It and its other live versions link to each other with
-`hreflang`, in their heads and in `sitemap.xml`, and `x-default` is the English page. `og:locale`,
-`inLanguage` and the text in structured data follow the language. Render heads with `seo.head` or
-`seo.seoHead`, and list `pagegraph()` after `tanstackStart()`.
+Each live page has its own canonical URL. Live versions link to one another with `hreflang` in
+the page head and `sitemap.xml`. The English page is `x-default`. PageGraph sets `og:locale` and
+`inLanguage` to match the page language and translates the text in structured data.
 
 A live page with `markdown: "rendered"` has its own twin, such as `/es/pricing.md`. On Cloudflare,
-add the page to `run_worker_first` too. `llms.txt` and `llms-full.txt` list every English page
+add the page to `run_worker_first` too. `llms.txt` and `llms-full.txt` list eligible English pages
 first, then each live language under its English name, such as `## Spanish`. A `markdown: "source"`
 page's twin stays in English.
 
 Claims, document locks and link coverage read the English pages only.
+
+### Translate and review
+
+Use `--dry-run` to estimate the cost without an API key. Set `OPENROUTER_API_KEY` to translate
+missing or changed copy through OpenRouter. The last command uses an example approval code.
+Replace it with the code from your own review.
+
+```bash
+pagegraph translate --dry-run           # messages, words and estimated cost; needs no key
+pagegraph translate --max-cost 1        # fill what is missing, spending at most $1
+pagegraph translate review --page /pricing
+pagegraph translate review --page /pricing --approve 3f9c02ab71
+```
+
+`pagegraph translate` groups messages by page and sends the model the title, facts and nearby
+copy for context. It checks each reply and saves accepted translations as it goes. If you stop
+the command, run it again to resume. To guide the model, set a style and glossary per language.
+
+```ts
+es: {
+  status: "draft",
+  pages: ["/pricing"],
+  translate: { style: "Address the reader as tú.", glossary: { Starter: "Starter" } },
+},
+```
+
+1. Run `pagegraph translate review --page /pricing` to compare each unreviewed translation with
+   the English. Fix any errors in `pagegraph/locales/es.json` and run the review again.
+2. To approve the entire list, repeat the command with `--approve` and the code it printed.
+   The code works only while the list is unchanged. To approve one message, copy its
+   `translation` into `reviewed` in the language file. A translation counts as reviewed only
+   while those two fields match.
+3. Rebuild and check `/es/pricing`. Once you've reviewed every selected page, set
+   `status: "live"`, run `vite build` and `pagegraph check`, and commit the language file with
+   your configuration.
+
+For a second opinion, `review --meaning` asks a model to flag possible changes in meaning for
+you to inspect. It approves nothing and blocks nothing. Testing covered only Spanish. The model
+missed 1 of 48 planted errors and flagged 3 of 60 correct translations.
+
+After editing English copy, rebuild. When PageGraph recognizes an edit, the build and
+`pagegraph check` report a stale translation and show the previous wording. Run
+`pagegraph translate` to revise the translation, then review it again.
+`pagegraph translate prune` removes translations that no page uses.
 
 ### Write translatable copy
 
@@ -574,15 +627,15 @@ function Plan({ user, icons, features }: PlanProps) {
 }
 ```
 
-- Text in `<T>` and `<Title>`, `useT()` strings and the title, description and FAQs in
-  `staticData.seo.head` are translated. Strings held in variables work unchanged.
-- In a dynamic `head`, use `translator(match)("…")`. Use `useLanguage()` for `<html lang>` and
-  `Intl` formatters.
+- Wrap text in `<T>` or `<Title>`. Use `useT()` for strings such as image alt text. Strings in
+  variables work unchanged. PageGraph also translates the title, description and FAQs in
+  `staticData.seo.head`.
+- In a dynamic `head`, use `translator(match)("…")`. Use `useLanguage()` for `Intl` formatters.
 - Wrap runtime values in `<Var>` or `<Plural>`. A bare number in `<T>` changes the message, and the
   build warns about it.
 - The build only sees copy that renders. List the copy behind an inactive tab in `<ForAgents>` too.
 - `Link` stays in the language when its target is translated and otherwise loads the English page.
-  Use a plain `<a href="/pricing">` to change language.
+  Use a plain `<a href="/pricing">` to switch back to English.
 
 [`examples/languages`](./examples/languages) is a complete app.
 
@@ -1133,6 +1186,9 @@ pagegraph links candidates      # propose contextual links from the declared gra
 pagegraph research keywords --query "email api"  # combine graph, Executor, and Jev evidence
 pagegraph improve metadata --page /pricing       # apply a clean-tree source improvement
 pagegraph apply <run-id>                         # apply a dry-run's recorded edits
+pagegraph translate             # translate missing and changed copy · --dry-run for the cost
+pagegraph translate review      # list translations to approve
+pagegraph translate prune       # remove translations no page uses
 pagegraph sitemap               # print sitemap.xml
 pagegraph robots                # print robots.txt
 ```
@@ -1318,22 +1374,22 @@ pagegraph check --site http://localhost:3000 --allow-private
 pagegraph check --site https://staging.example.com --json | jq '.violations'
 ```
 
-| Rule                                    | Severity   | Fails when                                                                                           |
-| --------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
-| `rendered-page-unavailable`             | structural | The page errors, is not HTML, is truncated, or redirects off its declared path                       |
-| `rendered-robots-mismatch`              | structural | An indexable page renders a `noindex` robots meta, or a `noindex` declaration renders none           |
-| `rendered-canonical-mismatch`           | structural | The canonical is missing or its path is not the declared path                                        |
-| `rendered-language-mismatch`            | structural | A translated page's `<html lang>` is not its language                                                |
-| `one-sided-alternate`                   | structural | A live page lacks an `hreflang` link to one of its versions, `x-default`, or a page that links to it |
-| `draft-in-alternates`                   | structural | A page has an `hreflang` link to a draft, or a draft has any                                         |
-| `draft-in-sitemap`                      | structural | The served `/sitemap.xml` lists a draft                                                              |
-| `missing-h1`, `multiple-h1`, `empty-h1` | structural | The page does not have exactly one H1 with text                                                      |
-| `faq-not-visible`                       | structural | A FAQPage question or answer is not in the rendered text                                             |
-| `offer-price-not-visible`               | structural | An Offer or AggregateOffer price does not appear on the page                                         |
-| `heading-level-skip`                    | editorial  | The main-content outline skips a level (h2 → h4)                                                     |
-| `h1-title-mismatch`                     | editorial  | The H1 and `<title>` share no significant term                                                       |
-| `webpage-head-mismatch`                 | editorial  | A WebPage `name` or `description` disagrees with the head                                            |
-| `thin-content`                          | editorial  | Main content is under the page's `content.minWords` floor                                            |
+| Rule                                    | Severity   | Fails when                                                                                        |
+| --------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------- |
+| `rendered-page-unavailable`             | structural | The page errors, is not HTML, is truncated, or redirects off its declared path                    |
+| `rendered-robots-mismatch`              | structural | An indexable page renders a `noindex` robots meta, or a `noindex` declaration renders none        |
+| `rendered-canonical-mismatch`           | structural | The canonical is missing or its path is not the declared path                                     |
+| `rendered-language-mismatch`            | structural | A translation or its live source page has a missing or incorrect `<html lang>`                    |
+| `one-sided-alternate`                   | structural | A live page omits a version or `x-default` from `hreflang`, or fails to link back to an alternate |
+| `draft-in-alternates`                   | structural | An `hreflang` link points to or comes from a draft                                                |
+| `draft-in-sitemap`                      | structural | The served `/sitemap.xml` lists a draft                                                           |
+| `missing-h1`, `multiple-h1`, `empty-h1` | structural | The page does not have exactly one H1 with text                                                   |
+| `faq-not-visible`                       | structural | A FAQPage question or answer is not in the rendered text                                          |
+| `offer-price-not-visible`               | structural | An Offer or AggregateOffer price does not appear on the page                                      |
+| `heading-level-skip`                    | editorial  | The main-content outline skips a level (h2 → h4)                                                  |
+| `h1-title-mismatch`                     | editorial  | The H1 and `<title>` share no significant term                                                    |
+| `webpage-head-mismatch`                 | editorial  | A WebPage `name` or `description` disagrees with the head                                         |
+| `thin-content`                          | editorial  | Main content is under the page's `content.minWords` floor                                         |
 
 Google requires structured data to describe content the page visibly shows, so
 a FAQ answer that exists only in JSON-LD or in hydration data (an accordion that

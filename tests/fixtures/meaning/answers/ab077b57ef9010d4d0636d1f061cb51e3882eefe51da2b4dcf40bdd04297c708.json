@@ -1,0 +1,20 @@
+{
+  "amount": {
+    "probability": 0
+  },
+  "negation": {
+    "probability": 0
+  },
+  "name": {
+    "probability": 0
+  },
+  "claim": {
+    "probability": 0.02
+  },
+  "condition": {
+    "probability": 0.03
+  },
+  "plural": {
+    "probability": 0.02
+  }
+}

@@ -16,7 +16,7 @@ beforeAll(async () => {
   await mkdir(join(root, "pagegraph/locales"), { recursive: true });
   const entry = (source: string, translation: string) => [
     messageId([source]),
-    { source, translation, reviewed: false, pages: ["/home"] },
+    { source, translation, reviewed: "", pages: ["/home"] },
   ];
   await writeFile(
     join(root, "pagegraph/locales/es.json"),

@@ -21,7 +21,7 @@ export class DecisionCredentialsMissing extends Data.TaggedError("DecisionCreden
 }> {}
 
 /** A provider key, absent when unset or blank. */
-const apiKey = (name: string) =>
+export const apiKey = (name: string) =>
   Config.option(Config.Redacted(name)).pipe(
     Config.map(Option.filter((key) => Redacted.value(key).trim() !== "")),
   );

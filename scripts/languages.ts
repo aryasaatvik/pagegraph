@@ -94,9 +94,17 @@ const disableLanguages = async (directory: string): Promise<void> => {
   await writeFile(file, single);
 };
 
+const setDraft = async (directory: string): Promise<void> => {
+  const file = path.join(directory, "vite.config.ts");
+  const config = await readFile(file, "utf8");
+  const draft = config.replace('status: "live"', 'status: "draft"');
+  if (draft === config) throw new Error("The example's Spanish must be live");
+  await writeFile(file, draft);
+};
+
 /**
  * Prove the packed package in the example: the language file is current, an English visitor pays
- * for little, and Chrome hydrates and navigates both languages in production and in dev.
+ * for little, and Chrome hydrates and navigates both languages: live in production, a draft in dev.
  */
 export const checkLanguages = async (tarball: string, directory: string): Promise<void> => {
   const on = path.join(directory, "on");
@@ -122,6 +130,10 @@ export const checkLanguages = async (tarball: string, directory: string): Promis
       await initialJavaScript(off, pathname),
       await initialJavaScript(on, pathname),
     ];
+    if (without.files !== 2)
+      throw new Error(
+        `Without languages, ${pathname} loads ${without.files} scripts instead of its entry and its route`,
+      );
     const added = localized.gzip - without.gzip;
     console.log(
       `${pathname}: ${without.gzip} bytes of gzipped JavaScript without languages, ${localized.gzip} with (${added} added)`,
@@ -130,8 +142,9 @@ export const checkLanguages = async (tarball: string, directory: string): Promis
       throw new Error(`Languages add ${added} bytes to an English page`);
   }
 
-  await checkBrowser(on, "preview");
-  await checkBrowser(on, "dev");
+  await checkBrowser(on, "preview", "live");
+  await setDraft(on);
+  await checkBrowser(on, "dev", "draft");
 };
 
 if (import.meta.main) {

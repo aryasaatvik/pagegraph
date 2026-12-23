@@ -4,6 +4,8 @@ import { twinPath } from "./twin";
 export interface LlmsPage {
   document: Pick<PageDocument, "path" | "title" | "description">;
   llms?: string;
+  /** The name of a translated page's language, such as "Spanish". */
+  language?: string;
 }
 export function llmsSection(path: string): string {
   const segment = path.split("/").find(Boolean);
@@ -11,18 +13,28 @@ export function llmsSection(path: string): string {
     ? "Pages"
     : segment.replaceAll("-", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
-/** Pages by group label, both in the order llms.txt and llms-full.txt list them. */
+/**
+ * Pages by group label, both in the order llms.txt and llms-full.txt list them. Translated pages
+ * come last, one group per language: a reader meets each page once before any repetition, and can
+ * skip a language it does not need.
+ */
 export function llmsGroups(
   pages: ReadonlyArray<LlmsPage>,
 ): ReadonlyArray<readonly [group: string, pages: ReadonlyArray<LlmsPage>]> {
   const groups = new Map<string, Array<LlmsPage>>();
+  const languages = new Map<string, Array<LlmsPage>>();
   for (const page of [...pages].sort((a, b) => a.document.path.localeCompare(b.document.path))) {
-    const group = page.llms ?? llmsSection(page.document.path);
-    const entries = groups.get(group) ?? [];
+    const [target, group] =
+      page.language === undefined
+        ? [groups, page.llms ?? llmsSection(page.document.path)]
+        : [languages, page.language];
+    const entries = target.get(group) ?? [];
     entries.push(page);
-    groups.set(group, entries);
+    target.set(group, entries);
   }
-  return [...groups].sort(([a], [b]) => a.localeCompare(b));
+  return [groups, languages].flatMap((labelled) =>
+    [...labelled].sort(([a], [b]) => a.localeCompare(b)),
+  );
 }
 /** Grouped links to each page's Markdown twin; root-relative when `site` is omitted. */
 export function llmsMarkdown(pages: ReadonlyArray<LlmsPage>, site?: string): string {

@@ -6,6 +6,7 @@
  */
 
 import type { SeoEdge, SeoGraph, SeoNode } from "./graph";
+import { pageVersions } from "./languages";
 import { pageUrl } from "./page-url";
 
 export interface ProjectionConfig {
@@ -128,7 +129,13 @@ function sitemapLastmod(node: SeoNode): string | undefined {
   return new Date(time).toISOString();
 }
 
-function renderUrlEntry(url: string, lastmod: string | undefined, node: SeoNode): string {
+/** One `<url>`; a page in several languages also names every version of itself. */
+function renderUrlEntry(
+  url: string,
+  lastmod: string | undefined,
+  node: SeoNode,
+  alternates: ReadonlyArray<{ readonly language: string; readonly url: string }>,
+): string {
   const sitemap = node.policy.sitemap;
   // isSitemapEligible guarantees a positive policy before this runs.
   const { changeFrequency, priority } = sitemap as { changeFrequency: string; priority: number };
@@ -137,6 +144,10 @@ function renderUrlEntry(url: string, lastmod: string | undefined, node: SeoNode)
   lines.push(
     `    <changefreq>${changeFrequency}</changefreq>`,
     `    <priority>${priority.toFixed(1)}</priority>`,
+    ...alternates.map(
+      (alternate) =>
+        `    <xhtml:link rel="alternate" hreflang="${alternate.language}" href="${escapeXml(alternate.url)}"/>`,
+    ),
     `  </url>`,
   );
   return lines.join("\n");
@@ -148,6 +159,8 @@ function renderUrlEntry(url: string, lastmod: string | undefined, node: SeoNode)
  * `modifiedAt` for routes. Route entries are sorted by path, then instances follow in collection order.
  * `indexable` is intentionally unused — the sitemap body is host-independent;
  * robots.txt is what gates crawling.
+ *
+ * A page's live translations follow it, each with the same alternates and dates. Drafts are absent.
  */
 export function renderSitemap(graph: SeoGraph, cfg: ProjectionConfig): string {
   const nodes = [...graph.nodes.values()];
@@ -158,15 +171,28 @@ export function renderSitemap(graph: SeoGraph, cfg: ProjectionConfig): string {
 
   const seen = new Set<string>();
   const entries: Array<string> = [];
+  let isLocalized = false;
   for (const node of [...staticNodes, ...instanceNodes]) {
-    const url = pageUrl(cfg.origin, node.path);
-    const key = url.toLowerCase().replace(/\/$/, "");
-    if (seen.has(key)) continue;
-    seen.add(key);
-    entries.push(renderUrlEntry(url, sitemapLastmod(node), node));
+    const original = pageUrl(cfg.origin, node.path);
+    const alternates = pageVersions(graph, node.path).map(({ language, path }) => ({
+      language,
+      url: pageUrl(cfg.origin, path),
+    }));
+    const urls = alternates.length === 0 ? [original] : alternates.map(({ url }) => url);
+    if (alternates.length > 0) {
+      isLocalized = true;
+      alternates.push({ language: "x-default", url: original });
+    }
+    for (const url of urls) {
+      const key = url.toLowerCase().replace(/\/$/, "");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      entries.push(renderUrlEntry(url, sitemapLastmod(node), node, alternates));
+    }
   }
+  const namespaces = isLocalized ? ' xmlns:xhtml="http://www.w3.org/1999/xhtml"' : "";
 
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join(
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${namespaces}>\n${entries.join(
     "\n",
   )}\n</urlset>\n`;
 }

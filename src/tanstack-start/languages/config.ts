@@ -3,10 +3,11 @@ import type { SeoGraph } from "../../core/graph";
 
 export interface LanguageOptions {
   /**
-   * Only drafts so far. A draft page is `noindex`, stays out of the sitemap and `llms.txt`, and
-   * shows English where a translation is missing.
+   * A `"draft"` page is `noindex`, stays out of the sitemap, alternates and `llms.txt`, and shows
+   * English where a translation is missing. A `"live"` page is published like any other, and the
+   * build fails while it has a missing or invalid translation.
    */
-  readonly status: "draft";
+  readonly status: "draft" | "live";
   /** Graph paths to serve in this language: exact paths or globs such as `/tools/*`. */
   readonly pages: ReadonlyArray<string>;
 }
@@ -46,12 +47,9 @@ export function resolveLanguages(options: LanguagesOptions | undefined): Languag
     const at = `pagegraph({ languages }): "${language}"`;
     if (language === defaultLanguage) throw new Error(`${at} is already the default language.`);
     if (typeof value === "string" || !Array.isArray(value.pages))
-      throw new Error(`${at} needs { status: "draft", pages: [...] }.`);
-    if (value.status !== "draft")
-      throw new Error(
-        `${at} has status "${String(value.status)}", but only "draft" is supported. ` +
-          "PageGraph cannot publish hreflang alternates and translated sitemaps yet, so every translated page stays noindex.",
-      );
+      throw new Error(`${at} needs { status: "draft" | "live", pages: [...] }.`);
+    if (value.status !== "draft" && value.status !== "live")
+      throw new Error(`${at} has status "${String(value.status)}"; use "draft" or "live".`);
     translated.set(language, value);
   }
   if (translated.size === 0)

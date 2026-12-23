@@ -69,6 +69,21 @@ export const normalizePath = (url: URL): string => {
   return path === "" ? "/" : path;
 };
 
+const PATH_BASE = "https://pagegraph.invalid";
+
+/**
+ * A path as a URL serializes it (`/café` → `/caf%C3%A9`), trailing slash
+ * dropped. Declared paths, response URLs, and canonicals are compared in this
+ * one form, or a page with non-ASCII segments would read as redirected.
+ */
+export const urlPath = (value: string): string | undefined => {
+  try {
+    return normalizePath(new URL(value, PATH_BASE));
+  } catch {
+    return undefined;
+  }
+};
+
 const hrefValue = (attributes: string): string | undefined => {
   const match = HREF.exec(attributes);
   if (match === null) return undefined;

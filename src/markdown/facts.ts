@@ -136,5 +136,10 @@ export function resolveFact(id: string, facts?: Facts): FactDefinition {
   const value = facts === undefined ? registeredFacts.get(id) : facts[id];
   if (value === undefined)
     throw new Error(`Unknown document fact "${id}"; register it with defineFacts`);
+  if (import.meta.env?.PAGEGRAPH_LANGUAGE) {
+    // Facts decoded for a capture carry their English text only.
+    const format = registeredFacts.get(id)?.format;
+    if (format !== undefined) return { ...value, format };
+  }
   return value;
 }

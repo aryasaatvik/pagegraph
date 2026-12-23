@@ -477,8 +477,9 @@ export const Route = createFileRoute("/llms.txt")({
 ```
 
 `llmsSection()` returns the generated section for custom composition. It includes rendered twins
-and explicitly grouped pages, using graph titles and descriptions and `markdown.origin`. A build that
-is not indexable links to the host that asked instead, or root-relative when called without one.
+and explicitly grouped pages, using graph titles and descriptions and `markdown.origin`. Pages
+marked `noindex` are left out. A build that is not indexable links to the host that asked instead,
+or root-relative when called without one.
 
 Use `llmsFullTxt` to serve full page text in the order pages appear in `llms.txt`.
 It requires `withMarkdown` in your server entry.
@@ -501,8 +502,7 @@ Set `maxBytes` to change the limit.
 ## Translated pages
 
 Serve pages in more languages from translations committed to your repository. English pages keep
-their URLs and `/pricing` in Spanish is `/es/pricing`. Languages are drafts for now: translated
-pages answer `noindex` and stay out of the sitemap, `llms.txt` and Markdown twins.
+their URLs and `/pricing` in Spanish is `/es/pricing`.
 
 ```ts
 // vite.config.ts
@@ -524,13 +524,33 @@ import { withLanguages } from "pagegraph/tanstack-start/languages/server";
 export default withLanguages(handler);
 ```
 
-With `withMarkdown`, keep `withLanguages` outside:
-`withLanguages(withMarkdown(handler, { assets: env.ASSETS }))`. Translated pages have no Markdown twin.
+With Markdown twins, wrap both: `withLanguages(withMarkdown(handler, { assets: env.ASSETS }))`.
+Either order works.
 
 `vite build` renders each listed page in English, records its messages in
 `pagegraph/locales/es.json` and names the ones without a translation. Fill in `translation` and
-build again. Keep placeholders such as `<0>…</0>` and `{name}`; you can reorder them. A missing or
-invalid translation shows English.
+build again. Keep placeholders such as `<0>…</0>` and `{name}`; you can reorder them.
+
+### Draft and live
+
+- **`status: "draft"`** serves the pages for review. They answer `noindex`, a missing or invalid
+  translation shows English, and nothing links search engines or agents to them.
+- **`status: "live"`** publishes them. The build fails while any message on a live page has a missing
+  or invalid translation, and names the message and page.
+
+Each live page gets a canonical of its own. It and its other live versions link to each other with
+`hreflang`, in their heads and in `sitemap.xml`, and `x-default` is the English page. `og:locale`,
+`inLanguage` and the text in structured data follow the language. Render heads with `seo.head` or
+`seo.seoHead`, and list `pagegraph()` after `tanstackStart()`.
+
+A live page with `markdown: "rendered"` has its own twin, such as `/es/pricing.md`. On Cloudflare,
+add the page to `run_worker_first` too. `llms.txt` and `llms-full.txt` list every English page
+first, then each live language under its English name, such as `## Spanish`. A `markdown: "source"`
+page's twin stays in English.
+
+Claims, document locks and link coverage read the English pages only.
+
+### Write translatable copy
 
 ```tsx
 import { Fact, Plural, T, useLanguage, useT, Var } from "pagegraph/react";
@@ -1298,18 +1318,22 @@ pagegraph check --site http://localhost:3000 --allow-private
 pagegraph check --site https://staging.example.com --json | jq '.violations'
 ```
 
-| Rule                                    | Severity   | Fails when                                                                                 |
-| --------------------------------------- | ---------- | ------------------------------------------------------------------------------------------ |
-| `rendered-page-unavailable`             | structural | The page errors, is not HTML, is truncated, or redirects off its declared path             |
-| `rendered-robots-mismatch`              | structural | An indexable page renders a `noindex` robots meta, or a `noindex` declaration renders none |
-| `rendered-canonical-mismatch`           | structural | The canonical is missing or its path is not the declared path                              |
-| `missing-h1`, `multiple-h1`, `empty-h1` | structural | The page does not have exactly one H1 with text                                            |
-| `faq-not-visible`                       | structural | A FAQPage question or answer is not in the rendered text                                   |
-| `offer-price-not-visible`               | structural | An Offer or AggregateOffer price does not appear on the page                               |
-| `heading-level-skip`                    | editorial  | The main-content outline skips a level (h2 → h4)                                           |
-| `h1-title-mismatch`                     | editorial  | The H1 and `<title>` share no significant term                                             |
-| `webpage-head-mismatch`                 | editorial  | A WebPage `name` or `description` disagrees with the head                                  |
-| `thin-content`                          | editorial  | Main content is under the page's `content.minWords` floor                                  |
+| Rule                                    | Severity   | Fails when                                                                                           |
+| --------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
+| `rendered-page-unavailable`             | structural | The page errors, is not HTML, is truncated, or redirects off its declared path                       |
+| `rendered-robots-mismatch`              | structural | An indexable page renders a `noindex` robots meta, or a `noindex` declaration renders none           |
+| `rendered-canonical-mismatch`           | structural | The canonical is missing or its path is not the declared path                                        |
+| `rendered-language-mismatch`            | structural | A translated page's `<html lang>` is not its language                                                |
+| `one-sided-alternate`                   | structural | A live page lacks an `hreflang` link to one of its versions, `x-default`, or a page that links to it |
+| `draft-in-alternates`                   | structural | A page has an `hreflang` link to a draft, or a draft has any                                         |
+| `draft-in-sitemap`                      | structural | The served `/sitemap.xml` lists a draft                                                              |
+| `missing-h1`, `multiple-h1`, `empty-h1` | structural | The page does not have exactly one H1 with text                                                      |
+| `faq-not-visible`                       | structural | A FAQPage question or answer is not in the rendered text                                             |
+| `offer-price-not-visible`               | structural | An Offer or AggregateOffer price does not appear on the page                                         |
+| `heading-level-skip`                    | editorial  | The main-content outline skips a level (h2 → h4)                                                     |
+| `h1-title-mismatch`                     | editorial  | The H1 and `<title>` share no significant term                                                       |
+| `webpage-head-mismatch`                 | editorial  | A WebPage `name` or `description` disagrees with the head                                            |
+| `thin-content`                          | editorial  | Main content is under the page's `content.minWords` floor                                            |
 
 Google requires structured data to describe content the page visibly shows, so
 a FAQ answer that exists only in JSON-LD or in hydration data (an accordion that

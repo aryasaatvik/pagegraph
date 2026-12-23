@@ -35,7 +35,14 @@ describe("a language file", () => {
       pages: ["/features", "/pricing"],
     });
     expect(updated.messages[old.id]).toMatchObject({ translation: "Titular", pages: [] });
-    expect(localeGaps(updated).missing.map(({ source }) => source)).toEqual(["New headline"]);
+    expect(localeGaps(updated)).toEqual([
+      {
+        reason: "missing",
+        source: "New headline",
+        pages: ["/pricing"],
+        problem: "no translation",
+      },
+    ]);
     expect(decodeLocale(encodeLocale(updated))).toEqual(updated);
   });
 
@@ -55,6 +62,9 @@ describe("a language file", () => {
     };
     broken.messages[nav.id]!.translation = "Precios {extra}";
     expect(pageMessages(broken as unknown as LocaleFile, "/pricing")).toEqual({});
-    expect(localeGaps(broken as unknown as LocaleFile).invalid).toHaveLength(1);
+    expect(localeGaps(broken as unknown as LocaleFile)).toMatchObject([
+      { reason: "invalid", source: "Pricing", pages: ["/features", "/pricing"] },
+      { reason: "missing" },
+    ]);
   });
 });

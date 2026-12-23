@@ -279,16 +279,14 @@ describe("llms-full.txt", () => {
   it("joins the public twins of the pages llms.txt lists, without the requester's cookies or query", async () => {
     const response = await serve({ sections: ["# More\n\nElsewhere."] });
     expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
-    expect(await response.text()).toBe(
-      "# Home\n\n---\n\n# Pricing\n\n---\n\n# Private\n\n# More\n\nElsewhere.\n",
-    );
-    expect(app.mock.calls.map(([request]) => new URL(request.url).search)).toEqual(["", "", ""]);
+    expect(await response.text()).toBe("# Home\n\n---\n\n# Pricing\n\n# More\n\nElsewhere.\n");
+    expect(app.mock.calls.map(([request]) => new URL(request.url).search)).toEqual(["", ""]);
   });
 
   it("links the pages that do not fit", async () => {
-    expect(await (await serve({ maxBytes: 16 })).text()).toBe(
-      "# Home\n\n---\n\n# Pricing\n\n# More pages\n\n## Pages\n\n" +
-        "- [Title of /private](https://example.com/private.md): About /private\n",
+    expect(await (await serve({ maxBytes: 8 })).text()).toBe(
+      "# Home\n\n# More pages\n\n## Pages\n\n" +
+        "- [Title of /pricing](https://example.com/pricing.md): About /pricing\n",
     );
   });
 

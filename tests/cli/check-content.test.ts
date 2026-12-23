@@ -25,6 +25,9 @@ const PAGES: Record<string, string> = {
     "<h1>Compare page</h1>",
     '<meta name="robots" content="noindex, follow">',
   ),
+  // A draft translation the site already publishes.
+  "/es/pricing": html("/es/pricing", "<h1>Pricing page</h1>"),
+  "/sitemap.xml": "<urlset><url><loc>https://example.com/es/pricing</loc></url></urlset>",
 };
 
 let server: Server;
@@ -73,6 +76,7 @@ afterAll(async () => {
 
 const CONFIG = (
   extra: string,
+  graph = "",
 ): string => `const SITEMAP = { priority: 0.5, changeFrequency: "monthly" };
 const node = (path, policy = {}, instance) => ({
   path,
@@ -95,16 +99,17 @@ export default {
         ["/blog/old", node("/blog/old", {}, { title: "Old", publishedAt: "2020-01-01" })],
       ]),
       edges: [],
+      ${graph}
     },
     dispose: async () => {},
   }),
 };
 `;
 
-const configDirectory = (extra = ""): string => {
+const configDirectory = (extra = "", graph = ""): string => {
   const directory = mkdtempSync(join(tmpdir(), "pagegraph-content-"));
   temporaryDirectories.push(directory);
-  writeFileSync(join(directory, "pagegraph.config.mjs"), CONFIG(extra));
+  writeFileSync(join(directory, "pagegraph.config.mjs"), CONFIG(extra, graph));
   return directory;
 };
 
@@ -146,6 +151,24 @@ describe("pagegraph check --site", () => {
       ["missing-h1", "/about"],
       ["heading-level-skip", "/about"],
       ["rendered-page-unavailable", "/blog/old"],
+    ]);
+  }, 30_000);
+
+  it("finds a draft translation in the served page and sitemap", async () => {
+    const draft = { path: "/es/pricing", source: "/pricing", language: "es", status: "draft" };
+    const languages = { default: "en", translations: [draft] };
+    const directory = configDirectory("", `languages: ${JSON.stringify(languages)},`);
+    const result = await run(["check", "--site", site, "--allow-private", "--json"], directory);
+    const report = JSON.parse(result.stdout) as Report;
+    expect(report.rendered?.pages).toBe(5);
+    expect(
+      report.violations
+        .filter(({ path }) => path === "/es/pricing")
+        .map(({ rule, severity }) => [rule, severity]),
+    ).toEqual([
+      ["rendered-robots-mismatch", "structural"],
+      ["rendered-language-mismatch", "structural"],
+      ["draft-in-sitemap", "structural"],
     ]);
   }, 30_000);
 

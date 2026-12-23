@@ -25,7 +25,8 @@ import {
   resolveOptions,
   type SeoRouteConfigOptions,
 } from "../vite/route-config";
-import type { LanguagesOptions } from "./languages/config";
+import { resolveLanguages, type LanguagesOptions } from "./languages/config";
+import { graphLanguages } from "./languages/translations";
 import { scanRoutes, type ScannedRoutes } from "./routes";
 import { decodeFacts, type Facts } from "../markdown/facts";
 
@@ -225,6 +226,8 @@ export async function evaluateGraph(runner: GraphModuleRunner, plan: GraphPlan):
     origin: options.origin,
     ogImage: options.ogImage,
   });
+  const languages = resolveLanguages(options.languages);
+  if (languages !== undefined) graph.languages = await graphLanguages(graph, languages, root);
 
   const exclusions =
     options.routeConfig === undefined

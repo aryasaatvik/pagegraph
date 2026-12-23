@@ -3,7 +3,7 @@
 import * as Schema from "effect/Schema";
 
 import { MESSAGE_KEY_LENGTH } from "./key";
-import { translationProblem } from "./message";
+import { messageId, parseMessage, translationProblem } from "./message";
 
 const LocaleMessage = Schema.Struct({
   /** The English, as a translator reads it. Its id covers the tags and links this text omits. */
@@ -56,24 +56,36 @@ export function updateLocale(locale: LocaleFile, pages: ReadonlyArray<PageCopy>)
   return { version: 1, messages };
 }
 
-export interface LocaleGaps {
-  readonly missing: ReadonlyArray<LocaleMessage>;
-  readonly invalid: ReadonlyArray<LocaleMessage & { readonly problem: string }>;
+/** A message that is not ready to publish. A draft reports it; a live language fails the build. */
+export interface LocaleGap {
+  readonly reason: "missing" | "invalid";
+  readonly source: string;
+  readonly pages: ReadonlyArray<string>;
+  /** What is wrong, for the author. */
+  readonly problem: string;
 }
 
 /** Messages a page renders in English because their translation is absent or breaks a placeholder. */
-export function localeGaps(locale: LocaleFile): LocaleGaps {
-  const used = Object.values(locale.messages).filter((message) => message.pages.length > 0);
-  return {
-    missing: used.filter((message) => message.translation === ""),
-    invalid: used.flatMap((message) => {
-      const problem =
-        message.translation === ""
-          ? undefined
-          : translationProblem(message.source, message.translation);
-      return problem === undefined ? [] : [{ ...message, problem }];
-    }),
-  };
+export function localeGaps(locale: LocaleFile): ReadonlyArray<LocaleGap> {
+  return Object.values(locale.messages).flatMap(
+    ({ source, translation, pages }): ReadonlyArray<LocaleGap> => {
+      if (pages.length === 0) return [];
+      if (translation === "")
+        return [{ reason: "missing", source, pages, problem: "no translation" }];
+      const problem = translationProblem(source, translation);
+      return problem === undefined
+        ? []
+        : [{ reason: "invalid", source, pages, problem: `invalid translation: ${problem}` }];
+    },
+  );
+}
+
+/** The usable translation of plain declared text, such as a page's title. */
+export function translateText(locale: LocaleFile, text: string): string | undefined {
+  const message = locale.messages[messageId([text])];
+  if (message === undefined || message.translation === "") return undefined;
+  if (translationProblem(message.source, message.translation) !== undefined) return undefined;
+  return parseMessage(message.translation).join("");
 }
 
 /** The translations one page needs, or every usable one when `path` is undefined. */

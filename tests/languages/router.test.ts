@@ -20,7 +20,11 @@ const spanishRouter = (basepath?: string) => {
     ...(basepath === undefined ? {} : { basepath }),
   });
   const page = async () => ({ default: {} });
-  bindLanguage(router, { language: "es", messages: {} }, { "/pricing": page, "/features": page });
+  bindLanguage(
+    router,
+    { language: "es", draft: true, messages: {} },
+    { "/pricing": page, "/features": page },
+  );
   const { path } = matchLanguage(router.options)!;
   return { router, path };
 };

@@ -113,6 +113,12 @@ export async function persistMarkdownCapture(
     await mkdir(dirname(twin), { recursive: true });
     await writeFile(twin, documentMarkdown(document, bundle.origin));
   }
+  for (const { path, markdown } of bundle.translations ?? []) {
+    documentName(path); // Rejects a path that would leave the output directory.
+    const twin = resolve(clientOutDir, twinPath(path).slice(1));
+    await mkdir(dirname(twin), { recursive: true });
+    await writeFile(twin, markdown);
+  }
   await pruneDocuments(directory, active);
   await writeFile(resolve(root, ".pagegraph/heads.json"), `${JSON.stringify(bundle.heads)}\n`);
   if (claims !== undefined)

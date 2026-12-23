@@ -27,6 +27,7 @@ import {
   type SeoKind,
   type SeoImage,
 } from "./declare";
+import type { SeoLanguages } from "./languages";
 
 /**
  * Where a node came from: `"route"` for a structural route declaration, or the
@@ -43,7 +44,7 @@ export interface SeoNode {
   markdown?: "rendered" | "source" | undefined;
   /** Group label for llms.txt, inherited by collection instances. */
   llms?: string | undefined;
-  /** Route-declared policy, or synthesized (kind + inherited sitemap) for instances. */
+  /** Route-declared policy, or for instances its kind, sitemap and title template. */
   policy: RouteSeo;
   /**
    * The head the page ships: a static route's declared `head`, or an instance's
@@ -90,6 +91,8 @@ export interface SeoGraph {
   edges: Array<SeoEdge>;
   /** Exact-path ownership conflicts encountered while assembling graph sources. */
   collisions?: ReadonlyArray<{ path: string; sources: ReadonlyArray<SeoSource> }> | undefined;
+  /** Translated versions of the nodes, on a site with more than one language. */
+  languages?: SeoLanguages | undefined;
 }
 
 /** One concrete page produced by a collection. */
@@ -283,7 +286,7 @@ function walkRoutes(
 }
 
 /**
- * Add one collection's instance nodes, inheriting kind + sitemap policy from the
+ * Add one collection's instance nodes, inheriting kind, sitemap policy and title template from the
  * collection route's declaration, then append the edges it declares. A path already
  * owned by another node is a collision: the first owner keeps the path and the
  * conflict is reported (the `path-owner-collision` check turns it into a violation).
@@ -319,7 +322,7 @@ function addCollection(
       source: collection.source,
       markdown: collectionNode?.markdown,
       llms: collectionNode?.llms,
-      policy: { kind, sitemap },
+      policy: { kind, sitemap, ...(titleTemplate === undefined ? {} : { titleTemplate }) },
       head: {
         title: applyTitleTemplate(titleTemplate, instance.title),
         description: instance.description,

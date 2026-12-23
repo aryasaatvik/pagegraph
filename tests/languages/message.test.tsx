@@ -28,6 +28,7 @@ const spanish = (children: ReactNode, translation?: string) => {
   const messages = translation === undefined ? {} : { [only(children).id]: translation };
   const runtime = translationRuntime({
     language: "es",
+    draft: true,
     messages,
     keyLength: 64,
     path: (path) => (path === "/terms" ? "/es/terms" : path),

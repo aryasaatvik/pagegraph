@@ -120,6 +120,7 @@ const isBlank = (tree: ReadonlyArray<MessageNode>): boolean =>
 
 export interface TranslationOptions {
   readonly language: string;
+  readonly draft: boolean;
   /** Translations by message key. Navigation adds the next page's. */
   readonly messages: Record<string, string>;
   /** The key a message id is stored under. */
@@ -129,6 +130,7 @@ export interface TranslationOptions {
 
 export function translationRuntime({
   language,
+  draft,
   messages,
   keyLength,
   path,
@@ -179,6 +181,7 @@ export function translationRuntime({
   return {
     language,
     reading: false,
+    draft,
     children(children) {
       let message: Authored;
       try {
@@ -232,6 +235,7 @@ export function readingRuntime(language: string): {
     runtime: {
       language,
       reading: true,
+      draft: false,
       children(children, source) {
         const at = source === undefined ? "" : `${source}: `;
         try {

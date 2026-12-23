@@ -30,6 +30,7 @@ export interface SerializedNode {
 export interface SerializedGraph {
   nodes: Array<SerializedNode>;
   edges: SeoGraph["edges"];
+  languages?: SeoGraph["languages"];
 }
 
 const serializeCrumb = (crumb: RouteSeo["crumb"]): string | undefined => {
@@ -60,4 +61,5 @@ export const serializeGraph = (graph: SeoGraph): SerializedGraph => ({
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     .map(serializeNode),
   edges: graph.edges,
+  ...(graph.languages === undefined ? {} : { languages: graph.languages }),
 });

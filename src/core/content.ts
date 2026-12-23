@@ -21,7 +21,7 @@ import { globToRegExp } from "./checks";
 import type { SeoGraph } from "./graph";
 import { decodeEntities } from "./html-entities";
 import { inspectHtml } from "./inspect-html";
-import { normalizePath } from "./links";
+import { urlPath } from "./links";
 import { hasNoindex, isNoindex, isSitemapEligible, pageRobots } from "./projections";
 
 export interface Heading {
@@ -581,31 +581,22 @@ export type RenderedDocument =
 /**
  * The declared pages a rendered check fetches: every sitemap-eligible page,
  * plus concrete pages that declare `noindex` so the rendered robots meta can be
- * held to that declaration. Param templates and redirects render no page of
- * their own.
+ * held to that declaration, and the translations of both. Param templates and
+ * redirects render no page of their own.
  */
-export const renderedCheckTargets = (graph: SeoGraph): Array<string> =>
-  [...graph.nodes.values()]
+export const renderedCheckTargets = (graph: SeoGraph): Array<string> => {
+  const pages = [...graph.nodes.values()]
     .filter(
       (node) =>
         isSitemapEligible(node) ||
         (isNoindex(node) && node.policy.redirectTo === undefined && !node.path.includes("$")),
     )
     .map((node) => node.path);
-
-const PATH_BASE = "https://pagegraph.invalid";
-
-/**
- * A path as a URL serializes it (`/café` → `/caf%C3%A9`), trailing slash
- * dropped. Declared paths, response URLs, and canonicals are compared in this
- * one form, or a page with non-ASCII segments would read as redirected.
- */
-const urlPath = (value: string): string | undefined => {
-  try {
-    return normalizePath(new URL(value, PATH_BASE));
-  } catch {
-    return undefined;
-  }
+  const sources = new Set(pages);
+  const translations = (graph.languages?.translations ?? []).filter(({ source }) =>
+    sources.has(source),
+  );
+  return [...pages, ...translations.map(({ path }) => path)];
 };
 
 /**

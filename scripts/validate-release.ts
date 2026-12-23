@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { root, run, runSuccessfully } from "./consumer";
+import { checkLanguages } from "./languages";
 import { checkPackedCli } from "./packed-cli";
 import { checkCloudflareOutput, checkQuickStart, checkStandaloneCli } from "./quick-start";
 
@@ -90,6 +91,17 @@ const assertPackageIdentity = (manifest: PackageManifest): void => {
       types: "./dist/tanstack-start/react.d.ts",
       import: "./dist/tanstack-start/react.js",
     },
+    "./tanstack-start/languages": {
+      types: "./dist/tanstack-start/languages.d.ts",
+      workerd: "./dist/tanstack-start/languages.js",
+      worker: "./dist/tanstack-start/languages.js",
+      browser: "./dist/tanstack-start/languages/client.js",
+      import: "./dist/tanstack-start/languages.js",
+    },
+    "./tanstack-start/languages/server": {
+      types: "./dist/tanstack-start/languages/server.d.ts",
+      import: "./dist/tanstack-start/languages/server.js",
+    },
     "./tanstack-start/prerender-worker": {
       types: "./dist/tanstack-start/prerender-worker.d.ts",
       import: "./dist/tanstack-start/prerender-worker.js",
@@ -173,6 +185,11 @@ try {
     "dist/tanstack-start/markdown.d.ts",
     "dist/tanstack-start/react.js",
     "dist/tanstack-start/react.d.ts",
+    "dist/tanstack-start/languages.js",
+    "dist/tanstack-start/languages.d.ts",
+    "dist/tanstack-start/languages/client.js",
+    "dist/tanstack-start/languages/server.js",
+    "dist/tanstack-start/languages/server.d.ts",
     "dist/tanstack-start/prerender-worker.js",
     "dist/tanstack-start/prerender-worker.d.ts",
     "README.md",
@@ -207,6 +224,7 @@ try {
   await checkStandaloneCli(tarball, path.join(temporary, "standalone"), manifest.version);
   await checkQuickStart(tarball, path.join(temporary, "quick-start"));
   await checkCloudflareOutput(path.join(temporary, "quick-start"));
+  await checkLanguages(tarball, path.join(temporary, "languages"));
 
   const installedRoot = path.join(installDirectory, "node_modules", packageName);
   const installedManifest = JSON.parse(
@@ -469,7 +487,7 @@ try {
   }
 
   console.log(
-    `Validated ${packed.filename} from isolated consumers, the README quick start, and a CLI-only install`,
+    `Validated ${packed.filename} from isolated consumers, the README quick start, the languages example, and a CLI-only install`,
   );
 } finally {
   await rm(temporary, { recursive: true, force: true });

@@ -20,6 +20,7 @@ import { resolveCrumbTrail } from "./breadcrumbs";
 import type { JsonLdEntry } from "./json-ld-composition";
 import type { SeoConfig } from "./site";
 import { createJsonLd, type JsonLd } from "./json-ld";
+import { matchLanguage, type LanguageRuntime } from "./language";
 
 /** Structural subset of TanStack's head() ctx — the leaf match plus the full chain. */
 export interface SeoHeadCtx {
@@ -63,13 +64,40 @@ function normalizePathname(pathname: string): string {
   return pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
 }
 
+const isTranslated = (match: AnyRouteMatch): boolean => matchLanguage(match)?.reading === false;
+
+/** A static head in the page's language, as declared. */
+const translateHead = (head: SeoPageHead, { text }: LanguageRuntime): SeoPageHead => ({
+  ...head,
+  title: text(head.title),
+  description: text(head.description),
+  ...(head.ogTitle === undefined ? {} : { ogTitle: text(head.ogTitle) }),
+  ...(head.ogDescription === undefined ? {} : { ogDescription: text(head.ogDescription) }),
+  ...(head.faqs === undefined
+    ? {}
+    : {
+        faqs: head.faqs.map((faq) => ({
+          ...faq,
+          question: text(faq.question),
+          answer: text(faq.answer),
+        })),
+      }),
+});
+
 export function createSeo(config: SeoConfig): Seo {
   const { origin, site } = config;
   const jsonLd = createJsonLd(config);
 
   const seoHead = (ctx: SeoHeadCtx, instance: SeoPageHead): SeoHead => {
     const pathname = normalizePathname(ctx.match.pathname);
-    const canonical = pageUrl(origin, instance.canonicalPath ?? pathname);
+    let canonical = pageUrl(origin, instance.canonicalPath ?? pathname);
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE) {
+      const language = matchLanguage(ctx.match);
+      if (language !== undefined)
+        canonical = pageUrl(origin, language.path(instance.canonicalPath ?? pathname));
+      // Every translated page is a draft until PageGraph can publish language alternates.
+      if (isTranslated(ctx.match)) instance = { ...instance, robots: "noindex" };
+    }
     const title = applyTitleTemplate(ctx.match.staticData.seo?.titleTemplate, instance.title);
     const resolvedOgTitle = instance.ogTitle ?? title;
     const resolvedOgDescription = instance.ogDescription ?? instance.description;
@@ -227,7 +255,8 @@ export function createSeo(config: SeoConfig): Seo {
       (match) =>
         normalizePathname(match.pathname) === pathname && match.staticData.markdown !== undefined,
     );
-    if (hasTwin)
+    // A twin is written in the default language, so a translated page has none.
+    if (hasTwin && !(import.meta.env?.PAGEGRAPH_LANGUAGE && isTranslated(ctx.match)))
       head.links.push({ rel: "alternate", type: "text/markdown", href: twinPath(pathname) });
     return config.transformHead === undefined ? head : config.transformHead(head);
   };
@@ -236,6 +265,10 @@ export function createSeo(config: SeoConfig): Seo {
     const declared = ctx.match.staticData.seo?.head;
     if (declared === undefined) {
       throw new Error(`seo.head needs staticData.seo.head on route ${ctx.match.routeId}`);
+    }
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE) {
+      const language = matchLanguage(ctx.match);
+      if (language !== undefined) return seoHead(ctx, translateHead(declared, language));
     }
     return seoHead(ctx, declared);
   };

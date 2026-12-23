@@ -59,10 +59,14 @@ describe("package entries", () => {
   const entry = (key: string) => (key === "." ? pkg.name : `${pkg.name}${key.slice(1)}`);
   const exports = Object.entries(pkg.exports);
 
+  /** `languages` also has runtime conditions, but they lead to its browser and server halves. */
+  const isStubbed = (conditions: Record<string, string>) =>
+    Object.values(conditions).some((file) => file.includes("/build-only/"));
+
   test("runtime entries are exactly the exports without a build-only stub", () => {
     expect(runtimeEntries.map((item): string => item.entry).toSorted()).toEqual(
       exports
-        .filter(([, conditions]) => conditions["workerd"] === undefined)
+        .filter(([, conditions]) => !isStubbed(conditions))
         .map(([key]) => entry(key))
         .toSorted(),
     );
@@ -76,9 +80,7 @@ describe("package entries", () => {
         conditions["worker"] === conditions["browser"] &&
         conditions["browser"]?.includes("/build-only/"),
     );
-    expect(stubbed).toHaveLength(
-      exports.filter(([, conditions]) => conditions["workerd"] !== undefined).length,
-    );
+    expect(stubbed).toHaveLength(exports.filter(([, conditions]) => isStubbed(conditions)).length);
     expect(buildEntries.map((item): string => item.entry).toSorted()).toEqual(
       [...stubbed.map(([key]) => entry(key)), `${Object.keys(pkg.bin)[0]} (bin)`].toSorted(),
     );

@@ -10,6 +10,8 @@ export interface FactDefinition {
   readonly value: Json;
   readonly text: string;
   readonly items?: ReadonlyArray<string>;
+  /** How another language formats the value; set only with `pagegraph({ languages })`. */
+  readonly format?: { readonly options?: Intl.NumberFormatOptions; readonly per?: string };
 }
 export type Facts = Readonly<Record<string, FactDefinition>>;
 const registeredFacts = new Map<string, FactDefinition>();
@@ -70,6 +72,8 @@ export function defineFacts<const F extends Facts>(facts: F): F {
   for (const [id, definition] of Object.entries(facts)) {
     if (!id) throw new Error("A document fact needs a nonempty id");
     registeredFacts.set(id, validateDefinition(definition));
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE && definition.format !== undefined)
+      registeredFacts.set(id, { ...validateDefinition(definition), format: definition.format });
   }
   return facts;
 }
@@ -80,11 +84,14 @@ function finite(value: number): number {
 export const fact = {
   number(value: number, options?: Intl.NumberFormatOptions): FactDefinition {
     const validated = finite(value);
-    return {
+    const definition: FactDefinition = {
       kind: "number",
       value: validated,
       text: new Intl.NumberFormat("en-US", options).format(validated),
     };
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE)
+      return { ...definition, format: options === undefined ? {} : { options } };
+    return definition;
   },
   money(value: number, options: { currency?: string; per?: string } = {}): FactDefinition {
     const validated = finite(value);
@@ -92,11 +99,20 @@ export const fact = {
       style: "currency",
       currency: options.currency ?? "USD",
     }).format(validated);
-    return {
+    const definition: FactDefinition = {
       kind: "money",
       value: validated,
       text: options.per === undefined ? text : `${text} per ${options.per}`,
     };
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE)
+      return {
+        ...definition,
+        format: {
+          options: { style: "currency", currency: options.currency ?? "USD" },
+          ...(options.per === undefined ? {} : { per: options.per }),
+        },
+      };
+    return definition;
   },
   list<T extends Json>(
     values: ReadonlyArray<T>,

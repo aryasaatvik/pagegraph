@@ -2,6 +2,8 @@ import type { AnyRouteMatch } from "@tanstack/react-router";
 import { Link, useMatches } from "@tanstack/react-router";
 import { Fragment } from "react";
 
+import { matchLanguage } from "./language";
+
 export interface CrumbTrailItem {
   name: string;
   path: string;
@@ -16,7 +18,9 @@ export function resolveCrumbTrail(matches: ReadonlyArray<AnyRouteMatch>): Array<
   for (const match of matches) {
     const crumb = match.staticData.seo?.crumb;
     if (crumb === undefined) continue;
-    const name = typeof crumb === "function" ? crumb(match) : crumb;
+    let name = typeof crumb === "function" ? crumb(match) : crumb;
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE && typeof crumb === "string")
+      name = matchLanguage(match)?.text(crumb) ?? name;
     trail.push({ name, path: match.pathname });
   }
   return trail;

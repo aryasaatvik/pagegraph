@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "messages": {
+    "a09eb1f7b9de9f2a109fba09c3a321739a5c0d9ad3788bc1c1baeaf2f8d3301c": {
+      "source": "{count, plural, one {# export format} other {# export formats}}",
+      "translation": "{count, plural, one {# formato de exportación} many {# de formatos de exportación} other {# formatos de exportación}}",
+      "reviewed": false,
+      "pages": ["/features"]
+    },
+    "e030af7a05f01615c95d6e022a2035a4c6b1af5d1dcf08c4578ae03289baaf8e": {
+      "source": "Everything the example product does.",
+      "translation": "Todo lo que hace el producto de ejemplo.",
+      "reviewed": false,
+      "pages": ["/features"]
+    },
+    "c202e2825236e6aa9936437153b48aa6f62908b2ec1798debba1cb7c16592ce8": {
+      "source": "Pricing",
+      "translation": "Precios",
+      "reviewed": false,
+      "pages": ["/features", "/pricing"]
+    },
+    "0935a9ce446173d1e487bc31f1f08e3cdb8060fe9779a51e87e5dd33aceeb044": {
+      "source": "Features",
+      "translation": "Funciones",
+      "reviewed": false,
+      "pages": ["/features", "/pricing"]
+    },
+    "24043b8ef43023b0e76fb8ff05d3684f0e0a7e06a5295e4e530eb5d20f2be7b9": {
+      "source": "About",
+      "translation": "Acerca de",
+      "reviewed": false,
+      "pages": ["/features", "/pricing"]
+    },
+    "3ad9abde3bec9d491debeb25d5b7fa22ae6cae7449d3666267bc3a932151d329": {
+      "source": "Every feature",
+      "translation": "Todas las funciones",
+      "reviewed": false,
+      "pages": ["/features"]
+    },
+    "6c9d047d69b4e019c454426984d5bfbfb7b9ed938d3e7262c800a411ff3d1933": {
+      "source": "See <0>what it costs</0>.",
+      "translation": "Consulta <0>cuánto cuesta</0>.",
+      "reviewed": false,
+      "pages": ["/features"]
+    },
+    "8bd3e5e3d228ef62fd4897f430690a5137d1f68f86f2645fabb7acc6e802c693": {
+      "source": "Simple pricing for teams of any size.",
+      "translation": "Precios sencillos para equipos de cualquier tamaño.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "899738e8e8ec48a175f1c999f84c1a11f6fe0c82b58a5f6539171753b0630540": {
+      "source": "Can I cancel?",
+      "translation": "¿Puedo cancelar?",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "069b2befbc78c83b6c9c324bf18b3d35574cf50c85fcb7008aece687ceb75348": {
+      "source": "Yes, at any time.",
+      "translation": "Sí, en cualquier momento.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "6154418794011cec8e1c5df696d97310178883af919fa4f204b7a367e25dd8a3": {
+      "source": "Do credits expire?",
+      "translation": "¿Caducan los créditos?",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "bd07531ee3ce97580c3de2037a26d4d181e440b86621723451c96a5848afa997": {
+      "source": "No. They stay on your account.",
+      "translation": "No. Permanecen en tu cuenta.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "d90ee9274669b5a840fb00a1530532d2a43faa7128e5112d943ab1b45c96e3b8": {
+      "source": "A chart comparing the {count} plans",
+      "translation": "Un gráfico que compara los {count} planes",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "c251f3840ef002b798eb6f21b9a5d116db43ed09f0c339c09cd4a074cfa87b4e": {
+      "source": "Simple <0>pricing</0>",
+      "translation": "<0>Precios</0> sencillos",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "cf345f4020c733322498e5223f33617538758d56973e2013bfe67d78944b20f4": {
+      "source": "Read <0>our</0> <1>full feature list</1> or <2>learn <3>about us</3></2>.",
+      "translation": "<2>Conócenos <3>mejor</3></2> o lee <0>nuestra</0> <1>lista completa de funciones</1>.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "702fd2387cb386c7a218e490b59ef827ace328dc821ed9f7017e60af4d1a8067": {
+      "source": "Starter costs {fact:starter} and includes {fact:credits} credits.",
+      "translation": "Con {fact:credits} créditos incluidos, Starter cuesta {fact:starter}.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "c490f18d4204626b4e0a34baf846f6bdaa2aa63dd39c260fc130a5fcbf1264b8": {
+      "source": "{amount} per month",
+      "translation": "{amount} al mes",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "66f3a60f4570a7c0d643d99a39ee33823f35366af9330527a662ad150a15b12b": {
+      "source": "You have {icons, plural, one {# icon} other {# icons}} left.",
+      "translation": "{icons, plural, one {Te queda # icono} many {Te quedan # de iconos} other {Te quedan # iconos}}.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "169989ffe41b94adcfe2733ab4f79cf8e5d97a083158accee7ea8e963ba3a250": {
+      "source": "Extra credits cost {price}.",
+      "translation": "Los créditos adicionales cuestan {price}.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "239de5ea63502c7bd69dbc81b511e16f63fdbc9faf7fc5453330a4ec8f7f75ab": {
+      "source": "Batch export",
+      "translation": "Exportación por lotes",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "f26038ad6305f456c189baa6c185eeecc9ebd983caab884a25491010d487b8a1": {
+      "source": "Download every size in one archive.",
+      "translation": "Descarga todos los tamaños en un solo archivo.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "b2cc290faef44263a189d6dbb36b230ecb210bbe2654facb3a1f662d5c287a50": {
+      "source": "Team library",
+      "translation": "Biblioteca del equipo",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "ee2ef9a3a5b0d224b93e00e553181130c1fe2a70590f7ff65ee2d11e9d66f7a8": {
+      "source": "Share icons with people you invite.",
+      "translation": "Comparte iconos con las personas que invites.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "eb87a7ccf91aeae4e8b858179b01dab346fb6cee7bc59624852a0e8db53d5e80": {
+      "source": "Monthly",
+      "translation": "Mensual",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "fc2e13263a8264f22d3f871c7c3486631e15be3070d1baecc54ebbcbcf00c1b2": {
+      "source": "Yearly",
+      "translation": "Anual",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "4563948d2eba68b3c141e34ab7e3e6e5f286cbb1722463f5c4b4c036da844f08": {
+      "source": "Cancel at any time.",
+      "translation": "Cancela en cualquier momento.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "d33bb1f9a626d490a37c790b9e25a1c745ee47018666e6f8a09db3177affc1fa": {
+      "source": "Two months free when you pay for a year.",
+      "translation": "Dos meses gratis si pagas un año.",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "d59b81beaf101502790af9f32df55b5dab39b608dc41209dc8255a7bf53f2ecb": {
+      "source": "Loading a review…",
+      "translation": "Cargando una reseña…",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    },
+    "385c4d66702ae9a259c1e3737c47b17931fe5ddc5c8848d62b9e0ad25ee2b249": {
+      "source": "“It paid for itself in a week,” says {author}.",
+      "translation": "{author} dice: «Se amortizó en una semana».",
+      "reviewed": false,
+      "pages": ["/pricing"]
+    }
+  }
+}

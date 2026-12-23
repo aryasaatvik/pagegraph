@@ -58,6 +58,17 @@
       "types": "./dist/tanstack-start/react.d.ts",
       "import": "./dist/tanstack-start/react.js"
     },
+    "./tanstack-start/languages": {
+      "types": "./dist/tanstack-start/languages.d.ts",
+      "workerd": "./dist/tanstack-start/languages.js",
+      "worker": "./dist/tanstack-start/languages.js",
+      "browser": "./dist/tanstack-start/languages/client.js",
+      "import": "./dist/tanstack-start/languages.js"
+    },
+    "./tanstack-start/languages/server": {
+      "types": "./dist/tanstack-start/languages/server.d.ts",
+      "import": "./dist/tanstack-start/languages/server.js"
+    },
     "./tanstack-start/prerender-worker": {
       "types": "./dist/tanstack-start/prerender-worker.d.ts",
       "import": "./dist/tanstack-start/prerender-worker.js"
@@ -144,6 +155,7 @@
     "magic-string": "^1.4.5",
     "oxfmt": "0.72.0",
     "oxlint": "^1.83.0",
+    "puppeteer-core": "^25.9.0",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "schema-dts": "^2.0.0",

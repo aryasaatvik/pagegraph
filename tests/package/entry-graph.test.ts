@@ -87,6 +87,28 @@ describe("runtime entries", () => {
       ["@tanstack/react-router", "react", "react/jsx-runtime"],
     ],
     [
+      "pagegraph/tanstack-start/languages",
+      "src/tanstack-start/languages/index.ts",
+      [
+        "@tanstack/react-router",
+        "@tanstack/react-start/server",
+        "react",
+        "react/jsx-runtime",
+        "virtual:pagegraph/languages",
+      ],
+    ],
+    [
+      // Without `languages`, the browser half is dead code.
+      "pagegraph/tanstack-start/languages in a single-language browser build",
+      "src/tanstack-start/languages/client.ts",
+      [],
+    ],
+    [
+      "pagegraph/tanstack-start/languages/server",
+      "src/tanstack-start/languages/server.ts",
+      ["@tanstack/react-router", "react", "react/jsx-runtime", "virtual:pagegraph/languages"],
+    ],
+    [
       "pagegraph/tanstack-start/prerender-worker",
       "src/tanstack-start/prerender-worker.ts",
       ["virtual:pagegraph/prerender-server"],

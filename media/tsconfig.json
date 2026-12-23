@@ -11,5 +11,5 @@
       "react/*": ["./node_modules/@types/react/*"]
     }
   },
-  "include": ["src", "scripts", "tests"]
+  "include": ["src", "scripts", "tests", "../src/languages/env.d.ts"]
 }

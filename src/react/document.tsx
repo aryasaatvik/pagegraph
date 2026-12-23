@@ -17,6 +17,9 @@ import type { Facts } from "../markdown/facts";
 import { contentHash } from "../markdown/hash";
 import type { Register } from "../core/index";
 import type { SectionKind } from "../markdown/markdown";
+import { Plural, Var, defaultLanguage, pluralBranches, useLanguageRuntime } from "./language";
+import type { PluralProps } from "./language";
+import { pluralText } from "../languages/format";
 
 /** Augment with `facts: typeof facts` to check Fact ids across the application. */
 
@@ -153,6 +156,16 @@ function factProps(node: ReactElement): { id: string; list?: boolean } {
   return { id: props.id, ...("list" in props && props.list === true ? { list: true } : {}) };
 }
 
+const isValue = (type: unknown): boolean => type === Var || type === Plural;
+const hasValue = (node: ReactNode): boolean =>
+  Array.isArray(node)
+    ? node.some(hasValue)
+    : isValidElement<InlineProps>(node) && (isValue(node.type) || hasValue(node.props.children));
+const valueNeedsLanguages = (): Error =>
+  new Error(
+    "messageText() reads <Var> and <Plural> only with pagegraph({ languages }). Set languages in vite.config.ts, or put the value in a string: messageText(`Hello, ${name}`).",
+  );
+
 /** Sanitize without executing components: identity is authored text, inline marks and fact ids. */
 export function inlineTree(
   node: ReactNode,
@@ -170,6 +183,15 @@ export function inlineTree(
     if (list && definition.kind !== "list") throw new Error(`Fact "${id}" is not a list`);
     return [{ fact: id, text: definition.text }];
   }
+  // Documents are captured on the server, so a single-language client build drops this.
+  if (import.meta.env?.SSR !== false || import.meta.env?.PAGEGRAPH_LANGUAGE) {
+    if (node.type === Var) return inlineTree(elementProps(node).children, options);
+    if (node.type === Plural) {
+      const props = node.props as unknown as PluralProps;
+      return [pluralText(defaultLanguage(), props.value, pluralBranches(props))];
+    }
+  }
+  if (import.meta.env?.DEV && isValue(node.type)) throw valueNeedsLanguages();
   const tag = node.type;
   if (tag !== "em" && tag !== "strong" && tag !== "a" && tag !== "code" && tag !== "br") {
     throw new Error(
@@ -216,6 +238,9 @@ export function messageText(
 ): string {
   const content =
     isValidElement<ChildrenProps>(node) && node.type === Title ? node.props.children : node;
+  // The browser build would fail here, so the server says so on the first render.
+  if (import.meta.env?.SSR && !import.meta.env.PAGEGRAPH_LANGUAGE && hasValue(content))
+    throw valueNeedsLanguages();
   const tree = inlineTree(content, options);
   return options.format === "markdown" ? inlineMarkdown(tree) : plainText(tree);
 }
@@ -277,6 +302,8 @@ function append(context: CaptureContext, entry: BodyEntry): void {
 }
 
 export function T({ children, source }: ChildrenProps) {
+  if (import.meta.env?.PAGEGRAPH_LANGUAGE)
+    children = useLanguageRuntime()?.children(children, source) ?? children;
   const id = useId();
   const context = useContext(Capture);
   if (context === undefined || context.suppress) return <>{children}</>;
@@ -298,6 +325,8 @@ export function T({ children, source }: ChildrenProps) {
  * Accepts the same inline children as T. A title prop or another Title on that owner is an error.
  */
 export function Title({ children, source }: ChildrenProps) {
+  if (import.meta.env?.PAGEGRAPH_LANGUAGE)
+    children = useLanguageRuntime()?.children(children, source) ?? children;
   const id = useId();
   const context = useContext(Capture);
   if (context === undefined || context.suppress) return <>{children}</>;
@@ -325,6 +354,10 @@ export function Fact({ id, list }: FactProps) {
   const context = useContext(Capture);
   const definition = resolveFact(id, context?.collector.facts);
   if (list && definition.kind !== "list") throw new Error(`Fact "${id}" is not a list`);
+  if (import.meta.env?.PAGEGRAPH_LANGUAGE) {
+    const text = useLanguageRuntime()?.fact(definition);
+    if (text !== undefined) return <>{text}</>;
+  }
   return <>{definition.text}</>;
 }
 function ItemRoot(
@@ -468,6 +501,7 @@ function AudienceContent({
   children,
 }: ChildrenProps & { audience: "agents" | "humans" }) {
   const context = useContext(Capture);
+  if (import.meta.env?.PAGEGRAPH_LANGUAGE && useLanguageRuntime()?.reading) return <>{children}</>;
   if (context === undefined) return audience === "agents" ? null : <>{children}</>;
   return (
     <CaptureProvider {...context} audience={audience}>

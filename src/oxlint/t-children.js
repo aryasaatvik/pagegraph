@@ -1,8 +1,9 @@
 const INLINE_TAGS = new Set(["em", "strong", "a", "code", "br"]);
+const INLINE_COMPONENTS = new Set(["Fact", "Var", "Plural"]);
 
 function importedTNames(program) {
   const named = new Set();
-  const facts = new Set();
+  const inline = new Set();
   const namespaces = new Set();
   for (const declaration of program.body) {
     if (
@@ -15,12 +16,12 @@ function importedTNames(program) {
       if (specifier.type === "ImportSpecifier" && specifier.importKind !== "type") {
         const imported = specifier.imported.name ?? specifier.imported.value;
         if (imported === "T" || imported === "Title") named.add(specifier.local.name);
-        if (imported === "Fact") facts.add(specifier.local.name);
+        if (INLINE_COMPONENTS.has(imported)) inline.add(specifier.local.name);
       } else if (specifier.type === "ImportNamespaceSpecifier")
         namespaces.add(specifier.local.name);
     }
   }
-  return { named, facts, namespaces };
+  return { named, inline, namespaces };
 }
 
 function parts(node) {
@@ -40,8 +41,8 @@ function isT(node, names) {
 function allowedElement(node, names) {
   const path = parts(node);
   if (path.length === 1 && INLINE_TAGS.has(path[0])) return true;
-  if (path.length === 1 && names.facts.has(path[0])) return true;
-  return path.length === 2 && names.namespaces.has(path[0]) && path[1] === "Fact";
+  if (path.length === 1 && names.inline.has(path[0])) return true;
+  return path.length === 2 && names.namespaces.has(path[0]) && INLINE_COMPONENTS.has(path[1]);
 }
 
 export default {
@@ -63,7 +64,8 @@ export default {
         if (parent?.insideT && !allowedElement(node.openingElement.name, names)) {
           context.report({
             node: node.openingElement.name,
-            message: "T and Title accept text, em, strong, a, code, br, and Fact only.",
+            message:
+              "T and Title accept text, em, strong, a, code, br, Fact, Var, and Plural only.",
           });
         }
         stack.push({ insideT: isT(node.openingElement.name, names) || Boolean(parent?.insideT) });
@@ -76,7 +78,7 @@ export default {
           context.report({
             node,
             message:
-              "T and Title accept text, em, strong, a, code, br, and Fact only; fragments are not supported.",
+              "T and Title accept text, em, strong, a, code, br, Fact, Var, and Plural only; fragments are not supported.",
           });
       },
     };

@@ -68,16 +68,19 @@ async function requireNoindex(path: string, response: Response): Promise<Respons
  *
  * ```ts
  * // src/server.ts
- * export default { fetch: withLanguages(handler.fetch) };
+ * export default withLanguages(handler);
  * ```
+ *
+ * Keep it outside `withMarkdown`, which answers `/__pagegraph` paths it does not know with a 404:
+ * `withLanguages(withMarkdown(handler, { assets: env.ASSETS }))`.
  *
  * A page with no translation redirects to its English URL. Draft languages answer `noindex`.
  */
-export function withLanguages<Args extends ReadonlyArray<unknown>>(
-  fetch: Fetch<Args>,
-): (request: Request, ...args: Args) => Promise<Response> {
-  return async (request, ...args) => {
-    if (!import.meta.env?.PAGEGRAPH_LANGUAGE) return fetch(request, ...args);
+export function withLanguages<Args extends ReadonlyArray<unknown>>(app: {
+  readonly fetch: Fetch<Args>;
+}): { readonly fetch: (request: Request, ...args: Args) => Promise<Response> } {
+  const fetch = async (request: Request, ...args: Args): Promise<Response> => {
+    if (!import.meta.env?.PAGEGRAPH_LANGUAGE) return app.fetch(request, ...args);
     const base = routerBase();
     const url = new URL(request.url);
     const pathname = url.pathname.slice(base.length);
@@ -88,7 +91,7 @@ export function withLanguages<Args extends ReadonlyArray<unknown>>(
         const paths = [...new Set(Object.values(languages).flatMap(Object.keys))].sort();
         const pages: Array<PageCopy> = [];
         for (const path of paths)
-          pages.push(await readPage(path, base, request, (page) => fetch(page, ...args)));
+          pages.push(await readPage(path, base, request, (page) => app.fetch(page, ...args)));
         return Response.json({ pages }, { headers: { "cache-control": "no-store" } });
       } catch (cause) {
         return errorResponse(cause);
@@ -96,7 +99,7 @@ export function withLanguages<Args extends ReadonlyArray<unknown>>(
     }
 
     const requested = splitLanguage(pathname, languages);
-    if (requested === undefined) return fetch(request, ...args);
+    if (requested === undefined) return app.fetch(request, ...args);
     const pages = languages[requested.language] ?? {};
     if (!Object.hasOwn(pages, pagePath(requested.pathname)))
       // Temporary: the page may be translated later.
@@ -105,11 +108,12 @@ export function withLanguages<Args extends ReadonlyArray<unknown>>(
         // One leading slash, so `/es//host` cannot leave the site.
         headers: { location: `${base}${requested.pathname.replace(/^\/+/, "/")}${url.search}` },
       });
-    const response = await fetch(request, ...args);
+    const response = await app.fetch(request, ...args);
     const translated = new Response(response.body, response);
     translated.headers.set("x-robots-tag", "noindex");
     return typeof process !== "undefined" && process.env.TSS_PRERENDERING === "true"
       ? requireNoindex(joinLanguage(requested.language, requested.pathname), translated)
       : translated;
   };
+  return { fetch };
 }

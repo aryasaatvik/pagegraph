@@ -53,7 +53,8 @@ describe("pagegraph({ languages })", () => {
 
 describe("withLanguages", () => {
   const app = vi.fn(async (request: Request) => new Response(new URL(request.url).pathname));
-  const request = (path: string) => withLanguages(app)(new Request(`https://example.com${path}`));
+  const request = (path: string) =>
+    withLanguages({ fetch: app }).fetch(new Request(`https://example.com${path}`));
   beforeEach(() => {
     vi.stubEnv("PAGEGRAPH_LANGUAGE", "en");
     app.mockClear();
@@ -92,7 +93,7 @@ describe("withLanguages", () => {
     const html = (head: string) => async () =>
       new Response(`<head>${head}</head>`, { headers: { "content-type": "text/html" } });
     const render = (head: string) =>
-      withLanguages(html(head))(new Request("https://example.com/es/pricing"));
+      withLanguages({ fetch: html(head) }).fetch(new Request("https://example.com/es/pricing"));
     try {
       expect((await render('<meta name="robots" content="noindex"/>')).status).toBe(200);
       const open = await render('<meta name="robots" content="index, follow"/>');

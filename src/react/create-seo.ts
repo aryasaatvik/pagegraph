@@ -64,6 +64,8 @@ function normalizePathname(pathname: string): string {
   return pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
 }
 
+const isTranslated = (match: AnyRouteMatch): boolean => matchLanguage(match)?.reading === false;
+
 /** A static head in the page's language, as declared. */
 const translateHead = (head: SeoPageHead, { text }: LanguageRuntime): SeoPageHead => ({
   ...head,
@@ -91,11 +93,10 @@ export function createSeo(config: SeoConfig): Seo {
     let canonical = pageUrl(origin, instance.canonicalPath ?? pathname);
     if (import.meta.env?.PAGEGRAPH_LANGUAGE) {
       const language = matchLanguage(ctx.match);
-      if (language !== undefined) {
+      if (language !== undefined)
         canonical = pageUrl(origin, language.path(instance.canonicalPath ?? pathname));
-        // Every translated page is a draft until PageGraph can publish language alternates.
-        if (!language.reading) instance = { ...instance, robots: "noindex" };
-      }
+      // Every translated page is a draft until PageGraph can publish language alternates.
+      if (isTranslated(ctx.match)) instance = { ...instance, robots: "noindex" };
     }
     const title = applyTitleTemplate(ctx.match.staticData.seo?.titleTemplate, instance.title);
     const resolvedOgTitle = instance.ogTitle ?? title;
@@ -254,7 +255,8 @@ export function createSeo(config: SeoConfig): Seo {
       (match) =>
         normalizePathname(match.pathname) === pathname && match.staticData.markdown !== undefined,
     );
-    if (hasTwin)
+    // A twin is written in the default language, so a translated page has none.
+    if (hasTwin && !(import.meta.env?.PAGEGRAPH_LANGUAGE && isTranslated(ctx.match)))
       head.links.push({ rel: "alternate", type: "text/markdown", href: twinPath(pathname) });
     return config.transformHead === undefined ? head : config.transformHead(head);
   };

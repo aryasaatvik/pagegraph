@@ -16,6 +16,7 @@ let origin: string;
 
 const translations: Record<string, string> = {
   Plans: "Planes",
+  "API reference": "Referencia de la API",
   "What plans cost.": "Lo que cuestan los planes.",
   "Hello, {name}. You have {count, plural, one {# icon} other {# icons}}.":
     "Hola, {name}. Tienes {count, plural, one {# icono} other {# iconos}}.",
@@ -90,7 +91,7 @@ beforeAll(async () => {
   await edit("vite.config.ts", (source) =>
     source.replace(
       'facts: "src/facts.ts",',
-      'facts: "src/facts.ts",\n  languages: { default: "en", es: { status: "draft", pages: ["/plans"] } },',
+      'facts: "src/facts.ts",\n  languages: { default: "en", es: { status: "draft", pages: ["/plans", "/reference"] } },',
     ),
   );
   await edit("src/router.tsx", (source) =>
@@ -104,10 +105,13 @@ beforeAll(async () => {
   await edit("src/server.ts", (source) =>
     source
       .replace(
-        "export default {\n  async fetch(request: Request) {",
-        'import { withLanguages } from "pagegraph/tanstack-start/languages/server";\n\nexport default {\n  fetch: withLanguages(async (request: Request) => {',
+        "const server = withMarkdown(handler, { assets: env.ASSETS });",
+        "const server = withLanguages(withMarkdown(handler, { assets: env.ASSETS }));",
       )
-      .replace(/ {2}\},\n\};\n$/, "  }),\n};\n"),
+      .replace(
+        "\ndeclare module",
+        'import { withLanguages } from "pagegraph/tanstack-start/languages/server";\n\ndeclare module',
+      ),
   );
 
   // The first build writes the language file; the author fills it in and builds again.
@@ -181,5 +185,57 @@ describe("languages in a real Start Worker build", () => {
     const untranslated = await fetch(`${origin}/es/plain`, { redirect: "manual" });
     expect(untranslated.headers.get("location")).toBe("/plain");
     expect((await fetch(`${origin}/__pagegraph/languages.json`)).status).toBe(404);
+  });
+
+  const get = (path: string, accept: string) =>
+    fetch(`${origin}${path}`, { headers: { accept }, redirect: "manual" });
+
+  it("still negotiates Markdown for the English page inside withLanguages", async () => {
+    for (const [path, text] of [
+      ["/plans", "Hello, Ada. You have 2 icons."],
+      ["/reference", "reference"],
+    ] as const) {
+      const twin = await get(path, "text/markdown");
+      expect(twin.status).toBe(200);
+      expect(twin.headers.get("content-type")).toContain("text/markdown");
+      expect(twin.headers.get("content-location")).toBe(`${path}.md`);
+      expect(twin.headers.has("x-robots-tag")).toBe(false);
+      expect(await twin.text()).toContain(text);
+    }
+  });
+
+  it.each(["/es/plans", "/es/reference"])(
+    "never answers %s with the English twin",
+    async (path) => {
+      const refused = await get(path, "text/markdown");
+      expect(refused.status).toBe(406);
+      expect(refused.headers.get("content-type")).not.toContain("markdown");
+      expect(refused.headers.has("content-location")).toBe(false);
+      expect(refused.headers.get("vary")?.toLowerCase()).toContain("accept");
+      expect(refused.headers.get("x-robots-tag")).toBe("noindex");
+
+      // A client that also takes HTML gets the Spanish page.
+      for (const accept of ["text/markdown, text/html;q=0.5", "text/markdown, */*;q=0.1"]) {
+        const page = await get(path, accept);
+        expect(page.status).toBe(200);
+        expect(page.headers.get("content-type")).toContain("text/html");
+        expect(await page.text()).toMatch(/<title>(Planes|Referencia de la API)<\/title>/);
+      }
+      const twin = await get(`${path}.md`, "text/markdown");
+      expect(twin.status).toBe(307);
+      expect(twin.headers.get("location")).toBe(`${path.slice(3)}.md`);
+    },
+  );
+
+  it("advertises a Markdown twin on the English page only", async () => {
+    const english = await get("/reference", "text/html");
+    expect(english.headers.get("link")).toContain('</reference.md>; rel="alternate"');
+    expect(await english.text()).toContain('type="text/markdown"');
+    const spanish = await get("/es/reference", "text/html");
+    expect(spanish.headers.get("link") ?? "").not.toContain("markdown");
+    const html = await spanish.text();
+    expect(html).toContain('<link rel="canonical" href="https://example.com/es/reference"/>');
+    // The router's payload may name the English page; no link may point at its twin.
+    expect(html).not.toMatch(/<link[^>]*(?:markdown|\.md)/);
   });
 });

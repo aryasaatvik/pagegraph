@@ -17,7 +17,7 @@ Existing `<T>`, `<Title>` and static heads need no changes. Use the new `useT`, 
 A draft page answers `noindex`, shows English for missing translations and stays out of the sitemap,
 `llms.txt` and Markdown twins. Set `status: "live"` to publish it with its own canonical,
 `hreflang` links, translated structured data and a Markdown twin at `/es/pricing.md`. A live build
-fails on a missing or invalid translation.
+fails until every translation is present, valid, current and reviewed.
 
 `pagegraph check` compares titles and descriptions within each language. With `--site`, it reports
 one-sided `hreflang` links, drafts that leaked into the sitemap or alternates, and canonicals that

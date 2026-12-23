@@ -27,6 +27,9 @@ pagegraph links candidates      # propose contextual links from the declared gra
 pagegraph research keywords --query "email api"  # combine graph, Executor, and Jev evidence
 pagegraph improve metadata --page /pricing       # apply a clean-tree source improvement
 pagegraph apply <run-id>                         # apply a dry-run's recorded edits
+pagegraph translate             # translate missing and changed copy · --dry-run for the cost
+pagegraph translate review      # list translations to approve
+pagegraph translate prune       # remove translations no page uses
 pagegraph sitemap               # print sitemap.xml
 pagegraph robots                # print robots.txt
 ```
@@ -49,8 +52,26 @@ pagegraph robots                # print robots.txt
 | `init`                           | Scaffolds the shared agent preset under `.pagegraph/agent`                   |
 | `claims check`                   | Asks for missing claims answers and replays committed ones                   |
 | `claims prune`                   | Deletes committed claims answers that no recorded environment uses           |
+| `translate`                      | Fills missing and changed translations with a model, for review              |
+| `translate review`               | Lists unreviewed translations; `--approve <code>` approves that list         |
+| `translate prune`                | Removes translations no page uses                                            |
 | `markdown show`, `find`, `lock`  | Inspects captured Markdown documents and maintains `markdown.lock.json`      |
 | `skills list`, `skills get core` | Prints the bundled TanStack Start integration skill                          |
+
+### Translate
+
+`translate` needs `OPENROUTER_API_KEY`, except with `--dry-run`. `translate` and `translate review` take repeatable `--language` and `--page` options. `--page` matches English paths and globs.
+
+| Option                              | Effect                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------- |
+| `translate --dry-run`               | Prints messages, words and estimated cost                                    |
+| `translate --max-cost <usd>`        | Stops before a call that could take the total past this amount               |
+| `translate --replace-unreviewed`    | Also translates again what no one has reviewed; never a reviewed translation |
+| `translate --model <id>`            | Uses another OpenRouter model than `anthropic/claude-sonnet-5.6`             |
+| `translate review --meaning`        | Marks translations that may not mean what the English says                   |
+| `translate review --approve <code>` | Approves the list that printed the code, if none of it changed since         |
+
+A translation that breaks a placeholder or lacks a plural form is asked for twice more, then left empty and reported with exit code 1. `--meaning` commits its answers under `.pagegraph/decisions/meaning/`, so it asks about each translation once.
 
 ## Workflow commands
 

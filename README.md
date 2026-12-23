@@ -528,15 +528,16 @@ With Markdown twins, wrap both: `withLanguages(withMarkdown(handler, { assets: e
 Either order works.
 
 `vite build` renders each listed page in English, records its messages in
-`pagegraph/locales/es.json` and names the ones without a translation. Fill in `translation` and
-build again. Keep placeholders such as `<0>…</0>` and `{name}`; you can reorder them.
+`pagegraph/locales/es.json` and names the ones without a translation. Fill them in with
+[`pagegraph translate`](#translate-and-review) or by hand, then build again. Keep placeholders such
+as `<0>…</0>` and `{name}`; you can reorder them.
 
 ### Draft and live
 
 - **`status: "draft"`** serves the pages for review. They answer `noindex`, a missing or invalid
   translation shows English, and nothing links search engines or agents to them.
-- **`status: "live"`** publishes them. The build fails while any message on a live page has a missing
-  or invalid translation, and names the message and page.
+- **`status: "live"`** publishes them. The build fails while any message on a live page has a missing,
+  outdated, invalid or unreviewed translation, and names the message and page.
 
 Each live page gets a canonical of its own. It and its other live versions link to each other with
 `hreflang`, in their heads and in `sitemap.xml`, and `x-default` is the English page. `og:locale`,
@@ -549,6 +550,40 @@ first, then each live language under its English name, such as `## Spanish`. A `
 page's twin stays in English.
 
 Claims, document locks and link coverage read the English pages only.
+
+### Translate and review
+
+```bash
+pagegraph translate --dry-run           # messages, words and estimated cost; needs no key
+pagegraph translate --max-cost 1        # fill what is missing, spending at most $1
+pagegraph translate review --page /pricing
+pagegraph translate review --page /pricing --approve 3f9c02ab71
+```
+
+`pagegraph translate` asks a model through OpenRouter for each message that has no translation. Set
+`OPENROUTER_API_KEY`. It sends one page at a time with the page's title, facts and neighbouring
+copy, checks every reply and saves as it goes, so you can stop it and run it again. Guide it per
+language:
+
+```ts
+es: {
+  status: "draft",
+  pages: ["/pricing"],
+  translate: { style: "Address the reader as tú.", glossary: { Starter: "Starter" } },
+},
+```
+
+`review` lists each new translation beside its English and prints a code that approves exactly that
+list. You can also approve one in the language file by copying `translation` into `reviewed`. The
+approval covers that text only: change either one and the message needs review again.
+
+`review --meaning` also asks a decision model which translations may not mean what the English says.
+It missed 1 of 48 planted errors in Spanish and flagged 3 of 60 correct translations. Other languages
+are not measured. It never approves or blocks anything.
+
+When the English of a message changes, the build and `pagegraph check` say so and name the earlier
+wording. `pagegraph translate` revises the earlier translation, which needs review again.
+`pagegraph translate prune` removes translations no page uses.
 
 ### Write translatable copy
 
@@ -1133,6 +1168,9 @@ pagegraph links candidates      # propose contextual links from the declared gra
 pagegraph research keywords --query "email api"  # combine graph, Executor, and Jev evidence
 pagegraph improve metadata --page /pricing       # apply a clean-tree source improvement
 pagegraph apply <run-id>                         # apply a dry-run's recorded edits
+pagegraph translate             # translate missing and changed copy · --dry-run for the cost
+pagegraph translate review      # list translations to approve
+pagegraph translate prune       # remove translations no page uses
 pagegraph sitemap               # print sitemap.xml
 pagegraph robots                # print robots.txt
 ```

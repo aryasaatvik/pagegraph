@@ -31,6 +31,10 @@ These rules run on the declared graph with `pagegraph check`.
 | `invalid-og-image`              | structural | An image URL that is not HTTP(S) or a local path; severity follows the `ogImage` policy |
 | `missing-og-image-file`         | structural | A same-origin image with no file under `public/`; severity follows the `ogImage` policy |
 | `robots-blocks-sitemap-url`     | structural | A published URL the rendered `robots.txt` disallows for `User-agent: *`                 |
+| `translation-missing`           | structural | A message with no translation; editorial while the language is a draft                  |
+| `translation-stale`             | structural | English that changed since it was translated; editorial for a draft                     |
+| `translation-invalid`           | structural | A translation that breaks a placeholder; editorial for a draft                          |
+| `translation-unreviewed`        | structural | A translation no one approved, or changed since; one editorial finding for a draft      |
 | `duplicate-title`               | editorial  | A title shared by several pages in one language                                         |
 | `duplicate-description`         | editorial  | A description shared by several pages in one language                                   |
 | `title-length`                  | editorial  | A title over 70 or under 10 characters                                                  |
@@ -38,6 +42,8 @@ These rules run on the declared graph with `pagegraph check`.
 | `stale-page`                    | editorial  | A sitemap-eligible page older than the `freshness` policy                               |
 
 Dates (`publishedAt`, `modifiedAt`, a route's `modifiedAt`) become the sitemap's `<lastmod>`, so `invalid-date` rejects any other form than ISO 8601. Use `2026-09-29`, or a date-time with an offset.
+
+The `translation-*` rules read `pagegraph/locales/*.json`, which a build updates. Build first to see gaps in copy you just changed.
 
 The title and description rules cover collection instances and every route that declares a `head`, except redirects, `noindex` routes and `$param` templates.
 

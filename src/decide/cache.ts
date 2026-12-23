@@ -22,7 +22,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -45,7 +45,7 @@ export class DecisionCacheInvalid extends Data.TaggedError("DecisionCacheInvalid
   readonly message: string;
 }> {}
 
-const answerFile = (cache: DecisionCache, key: string): string =>
+export const answerFile = (cache: DecisionCache, key: string): string =>
   join(cache.directory, `${key}.json`);
 
 /**
@@ -84,6 +84,21 @@ export const readAnswers = <D extends Record<string, Decision.Any>>(
     );
   });
 
+/** Replace `file` in one rename, so an interrupted write cannot leave a partial file. */
+export const replaceFile = (file: string, contents: string): void => {
+  const directory = dirname(file);
+  mkdirSync(directory, { recursive: true });
+  // Stage beside the target so the rename stays on one filesystem.
+  const staging = mkdtempSync(join(directory, ".answer-"));
+  try {
+    const staged = join(staging, "answer.json");
+    writeFileSync(staged, contents, "utf8");
+    renameSync(staged, file);
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+};
+
 /** Persist answers for `key`, creating the directory on first write. */
 export const writeAnswers = (
   cache: DecisionCache,
@@ -91,19 +106,11 @@ export const writeAnswers = (
   answers: unknown,
 ): Effect.Effect<void> =>
   Effect.sync(() => {
-    mkdirSync(cache.directory, { recursive: true });
     const contents = `${JSON.stringify(answers, null, 2)}\n`;
     if (cache.policy === "scratch") {
+      mkdirSync(cache.directory, { recursive: true });
       writeFileSync(answerFile(cache, key), contents, "utf8");
       return;
     }
-    // Stage beside the target so the rename stays on one filesystem.
-    const staging = mkdtempSync(join(cache.directory, ".answer-"));
-    try {
-      const staged = join(staging, "answer.json");
-      writeFileSync(staged, contents, "utf8");
-      renameSync(staged, answerFile(cache, key));
-    } finally {
-      rmSync(staging, { recursive: true, force: true });
-    }
+    replaceFile(answerFile(cache, key), contents);
   });

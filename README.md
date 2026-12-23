@@ -869,12 +869,34 @@ pagegraph claims check --refresh
 pagegraph claims check --dev http://localhost:3000
 ```
 
-`claims.context` supplies policy text to every input. Inputs include the section's authored
-Markdown, messages, all code-owned facts, and other sections marked as evidence. Page metadata is
+`claims.context` supplies policy text. Inputs include the section's authored Markdown, messages,
+code-owned facts, and other sections marked as evidence. Page metadata is
 judged as a `head` section, including graph pages outside rendered capture. `excludeHeads` accepts
 path globs to omit metadata while keeping captured sections in the gate. The default cutoff is
 `0.8` only when omitted; any probability at or above the configured cutoff is a violation, and
 values below it pass. Changing the cutoff reuses answers and recalculates verdicts.
+
+By default, every rule sees every fact and all context, so editing one fact asks every question
+again. `claims.scopes` lists what a rule needs:
+
+```ts
+context: { pricing: pricingPolicy, voice: voiceGuide },
+scopes: {
+  misstatesPrice: { facts: ["*Price"], context: ["pricing"] },
+  namesCompetitor: { facts: [], context: ["voice"] },
+},
+```
+
+The model cannot catch copy that contradicts a fact outside the rule's scope unless the section
+renders that fact. Each distinct scope adds one model call per section.
+
+`claims check` records the answers each environment uses in `.pagegraph/decisions/claims/usage/`.
+Commit these files. To delete unused answers, run `claims check` in every environment that has its
+own answers, then name them all:
+
+```sh
+pagegraph claims prune --environment build-production --environment serve-development
+```
 
 ## Markdown CLI
 

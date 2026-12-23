@@ -61,8 +61,8 @@ export const markdownSettings = Effect.fn("CLI.markdownSettings")(function* (
       return yield* new SeoCliError({
         message: "Markdown capture is not configured in the graph loader's app.",
       });
-    const { root, options, facts } = settings;
-    return { root, options, markdown, facts, openrouter: config.openrouter };
+    const { root, options, facts, environment } = settings;
+    return { root, options, markdown, facts, environment, openrouter: config.openrouter };
   }
   const root = findViteRoot();
   if (root === undefined)
@@ -77,12 +77,19 @@ export const markdownSettings = Effect.fn("CLI.markdownSettings")(function* (
     const { loadPagegraphSettings } = await import("../../tanstack-start/load");
     return loadPagegraphSettings(settingsOptions);
   });
-  const { options, facts } = settings;
+  const { root: appRoot, options, facts, environment } = settings;
   if (options.markdown === undefined)
     return yield* new SeoCliError({
       message: "Markdown capture is not configured in pagegraph() in the Vite config.",
     });
-  return { root: settings.root, options, markdown: options.markdown, facts, openrouter: undefined };
+  return {
+    root: appRoot,
+    options,
+    markdown: options.markdown,
+    facts,
+    environment,
+    openrouter: undefined,
+  };
 });
 
 export const markdownCapture = (root: string, origin: string, dev: Option.Option<string>) =>

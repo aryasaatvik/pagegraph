@@ -12,7 +12,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   claimsInput,
   claimsInputs,
-  claimsRunOptions,
+  claimsRuns,
   replayClaims,
   resolveClaimsDocuments,
   runClaims,
@@ -309,18 +309,14 @@ describe("claims", () => {
   });
   it("validates explicit cutoffs and required configuration", () => {
     for (const cutoff of [-1, 2, NaN])
-      expect(() => claimsRunOptions(directory(), [], [], {}, { ...options, cutoff })).toThrow(
-        "cutoff",
-      );
+      expect(() => claimsRuns(directory(), [], [], {}, { ...options, cutoff })).toThrow("cutoff");
     // @ts-expect-error JavaScript config must reject an explicitly null cutoff.
-    expect(() => claimsRunOptions(directory(), [], [], {}, { ...options, cutoff: null })).toThrow(
+    expect(() => claimsRuns(directory(), [], [], {}, { ...options, cutoff: null })).toThrow(
       "cutoff",
     );
-    expect(() => claimsRunOptions(directory(), [], [], {}, { ...options, model: "" })).toThrow(
-      "model",
-    );
+    expect(() => claimsRuns(directory(), [], [], {}, { ...options, model: "" })).toThrow("model");
     expect(() =>
-      claimsRunOptions(
+      claimsRuns(
         directory(),
         [],
         [],

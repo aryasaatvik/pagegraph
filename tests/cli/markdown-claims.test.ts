@@ -17,9 +17,9 @@ import * as Effect from "effect/Effect";
 import { Decision } from "effect/ai";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { claimsInput, claimsRunOptions } from "../../src/claims";
+import { claimsInput, claimsRuns } from "../../src/claims";
 import { writeAnswers } from "../../src/decide/cache";
-import { cacheKey, inputHash } from "../../src/decide/answers";
+import { decisionUses } from "../../src/decide/run";
 import { createServer } from "node:http";
 import type { Facts } from "../../src/markdown/facts";
 import { hashDocument, type PageDocument } from "../../src/markdown/document";
@@ -130,15 +130,16 @@ function runAsync(root: string, args: ReadonlyArray<string>) {
 }
 
 async function cache(root: string, probability: number, model = claims.model, facts: Facts = {}) {
-  const options = claimsRunOptions(root, [document], heads, facts, { ...claims, model });
-  for (const input of options.inputs) {
-    const key = cacheKey({
-      family: options.family.name,
-      decisions: options.family.definitionFor(input).decisions,
-      inputHash: inputHash(input),
-      model,
-    });
-    await Effect.runPromise(writeAnswers(options.cache, key, { unsupported: { probability } }));
+  for (const run of claimsRuns(root, [document], heads, facts, { ...claims, model })) {
+    const names = Object.keys(claims.rules.decisions);
+    for (const { key } of decisionUses(run))
+      await Effect.runPromise(
+        writeAnswers(
+          run.cache,
+          key,
+          Object.fromEntries(names.map((name) => [name, { probability }])),
+        ),
+      );
   }
 }
 
@@ -508,4 +509,118 @@ describe("claims CLI", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ asked: 0, cached: 3 });
     expect(JSON.parse(result.stdout).findings[0].rule).toBe("unsupported");
   }, 60_000);
+
+  it("records each environment's answers and prunes only what none of them uses", async () => {
+    const root = app(true);
+    const answers = join(root, ".pagegraph/decisions/claims");
+    const files = () => readdirSync(answers).filter((name) => name.endsWith(".json"));
+    writeFileSync(
+      join(root, "vite.config.ts"),
+      readFileSync(join(root, "vite.config.ts"), "utf8")
+        .replace("export default { plugins:", "export default ({ command }) => ({ plugins:")
+        .replace("})] };", "})] });")
+        .replace(
+          'model: "typesafe/jev"',
+          'model: command === "build" ? "typesafe/jev" : "typesafe/jev-preview"',
+        ),
+    );
+    graphConfig(root);
+    await cache(root, 0.1);
+    await cache(root, 0.1, "typesafe/jev-preview");
+    await cache(root, 0.1, "typesafe/retired");
+    const kept = files().length - 3;
+    const server = createServer((_request, response) => {
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify({ origin: "https://example.com", documents: [document], heads }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("Missing listening port");
+    const dev = `http://127.0.0.1:${address.port}`;
+    const production = ["--environment", "build-production"];
+    try {
+      // The gate reports without writing a record or deleting an answer.
+      const gate = await runAsync(root, ["check", "--json"]);
+      expect(JSON.parse(gate.stdout).claims.answers).toEqual({
+        environment: "build-production",
+        recorded: false,
+        unused: 6,
+        carried: 0,
+      });
+      expect(existsSync(join(answers, "usage"))).toBe(false);
+      const early = await runAsync(root, ["claims", "prune", ...production]);
+      expect(early.status).toBe(1);
+      expect(early.stderr).toContain("Run pagegraph claims check before pruning");
+
+      const built = await runAsync(root, ["claims", "check"]);
+      expect(built.status, built.stderr).toBe(0);
+      expect(built.stdout).toContain("6 committed answer(s) are unused");
+      const unnamed = await runAsync(root, ["claims", "prune"]);
+      expect(unnamed.status).toBe(1);
+      expect(unnamed.stderr).toContain("--environment build-production");
+      const unrecorded = await runAsync(root, [
+        "claims",
+        "prune",
+        ...production,
+        "--environment",
+        "serve-development",
+      ]);
+      expect(unrecorded.status).toBe(1);
+      expect(unrecorded.stderr).toContain("No recorded answers for serve-development");
+      expect(files()).toHaveLength(kept + 3);
+
+      const live = await runAsync(root, ["claims", "check", "--dev", dev, "--json"]);
+      expect(live.status, live.stderr).toBe(0);
+      expect(JSON.parse(live.stdout).answers).toMatchObject({ recorded: true, unused: 3 });
+      const pruned = await runAsync(root, ["claims", "prune", ...production, "--json"]);
+      expect(pruned.status, pruned.stderr).toBe(0);
+      expect(JSON.parse(pruned.stdout)).toEqual({
+        removed: 3,
+        environments: ["build-production", "serve-development"],
+      });
+      expect(files()).toHaveLength(kept);
+      for (const args of [
+        ["claims", "check", "--json"],
+        ["claims", "check", "--dev", dev, "--json"],
+      ]) {
+        const replayed = await runAsync(root, args);
+        expect(replayed.status, replayed.stderr).toBe(0);
+        expect(JSON.parse(replayed.stdout)).toMatchObject({
+          asked: 0,
+          cached: 3,
+          answers: { recorded: true, unused: 0 },
+        });
+      }
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+  }, 180_000);
+
+  it("carries answers over without credentials when a rule declares its scope", async () => {
+    const root = app(true);
+    graphConfig(root);
+    const facts: Facts = { plan: { kind: "text", value: "Free", text: "Free" } };
+    writeFileSync(join(root, "src/facts.ts"), `export const facts = ${JSON.stringify(facts)};`);
+    await cache(root, 0.1, claims.model, facts);
+    writeFileSync(
+      join(root, "vite.config.ts"),
+      readFileSync(join(root, "vite.config.ts"), "utf8")
+        .replace("pagegraph({ origin:", 'pagegraph({ facts: "src/facts.ts", origin:')
+        .replace("claims: {", "claims: { scopes: { unsupported: { facts: [] } },"),
+    );
+    // The offline gate never writes, so it reports the miss until claims check carries the answers.
+    const gate = run(root, ["check", "--json"]);
+    expect(gate.status).toBe(1);
+    expect(gate.stderr).toContain("pagegraph claims check");
+    const checked = run(root, ["claims", "check", "--json"]);
+    expect(checked.status, checked.stderr).toBe(0);
+    expect(JSON.parse(checked.stdout)).toMatchObject({
+      asked: 0,
+      cached: 3,
+      answers: { recorded: true, unused: 3, carried: 3 },
+    });
+    expect(run(root, ["check", "--json"]).status).toBe(0);
+  }, 90_000);
 });

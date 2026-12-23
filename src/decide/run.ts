@@ -11,6 +11,8 @@
  * runtime entries remain Effect-free and Node-free.
  */
 
+import { existsSync } from "node:fs";
+
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -19,7 +21,13 @@ import type * as AiError from "effect/ai/AiError";
 import type * as Decision from "effect/ai/Decision";
 
 import { cacheKey, inputHash } from "./answers";
-import { readAnswers, writeAnswers, type DecisionCache, type DecisionCacheInvalid } from "./cache";
+import {
+  answerFile,
+  readAnswers,
+  writeAnswers,
+  type DecisionCache,
+  type DecisionCacheInvalid,
+} from "./cache";
 import { DecisionRecord, type DecisionBatchReport } from "./record";
 
 /** Named decisions asked together in one provider call. */
@@ -113,6 +121,26 @@ export const buildDecisionReport = (options: {
     review,
   };
 };
+
+/** One question a run asks: the cache key of its answer and a reference a person can read. */
+export interface DecisionUse {
+  readonly key: string;
+  readonly inputRef: string;
+}
+
+/** Every question `options` asks, whether or not it has an answer yet. */
+export const decisionUses = <Input, D extends Decisions>(
+  options: Pick<RunOptions<Input, D>, "family" | "inputs" | "model">,
+): ReadonlyArray<DecisionUse> =>
+  options.inputs.map((input) => ({
+    key: cacheKey({
+      family: options.family.name,
+      model: options.model,
+      decisions: options.family.definitionFor(input).decisions,
+      inputHash: inputHash(input),
+    }),
+    inputRef: options.family.inputRef(input),
+  }));
 
 interface Answered<D extends Decisions> {
   readonly answers: Decision.Answers<D>;
@@ -223,6 +251,45 @@ export const replayDecisions = <Input, D extends Decisions>(
       ),
     true,
   );
+
+/** The question an answer was first given to: its decisions and its model input. */
+export interface EarlierQuestion {
+  readonly decisions: Decisions;
+  readonly input: unknown;
+}
+
+/**
+ * Copy answers to questions that were narrowed, without a model. `earlier` names the question each
+ * input's answer was given to; it must include every decision the family asks now and everything in
+ * the current input. Existing answers are never replaced. Returns the number copied.
+ */
+export const carryDecisions = <Input, D extends Decisions>(
+  options: RunOptions<Input, D> & { readonly cache: DecisionCache },
+  earlier: (index: number) => EarlierQuestion,
+): Effect.Effect<number> =>
+  Effect.gen(function* () {
+    let carried = 0;
+    // An earlier answer that cannot be trusted is not carried, so its question is asked again.
+    const source: DecisionCache = { ...options.cache, policy: "scratch" };
+    for (const [index, { key }] of decisionUses(options).entries()) {
+      if (existsSync(answerFile(options.cache, key))) continue;
+      const question = earlier(index);
+      const answers = yield* readAnswers(
+        source,
+        cacheKey({
+          family: options.family.name,
+          model: options.model,
+          decisions: question.decisions,
+          inputHash: inputHash(question.input),
+        }),
+        options.family.definitionFor(options.inputs[index]!).decisions,
+      ).pipe(Effect.orDie);
+      if (answers === undefined) continue;
+      yield* writeAnswers(options.cache, key, answers);
+      carried += 1;
+    }
+    return carried;
+  });
 
 export const decodeFamilyInputs = <Input, D extends Decisions>(
   family: DecisionFamily<Input, D>,

@@ -39,7 +39,7 @@ Pass `graph.prerenderPages` to Start as shown in the rendered Markdown setup. Th
 
 ## Ask and commit answers
 
-Run `pagegraph claims check` after changing prose, facts, context or rules, then review and commit `.pagegraph/decisions/claims/`. The cache key includes the rule definition fingerprint, model and input hash. Cached answers are reused, and `--refresh` asks again and replaces them. The command reports cached and asked counts and exits nonzero on violations. Set `OPENROUTER_API_KEY` (or `TYPESAFE_API_KEY`) when answers need asking. `pagegraph check` also replays configured claims without model calls.
+Run `pagegraph claims check` after changing prose, facts, context or rules, then review and commit `.pagegraph/decisions/claims/`. The cache key includes the rule definition fingerprint, model and input hash. Cached answers are reused, and `--refresh` asks again and replaces them. The command reports cached and asked counts and exits nonzero on violations. It also records which answers it used; see [Remove unused answers](#remove-unused-answers). Set `OPENROUTER_API_KEY` (or `TYPESAFE_API_KEY`) when answers need asking. `pagegraph check` also replays configured claims without model calls.
 
 ```sh
 pagegraph claims check
@@ -49,9 +49,41 @@ pagegraph claims check --dev http://localhost:3000
 
 ## Supply context and set the cutoff
 
-`claims.context` supplies policy text to every input. Inputs include the section's authored Markdown, messages, all code-owned facts, and other sections marked as evidence. Page metadata is judged as a `head` section, including graph pages outside rendered capture. `excludeHeads` accepts path globs to omit metadata while keeping captured sections in the gate.
+`claims.context` supplies policy text. Inputs include the section's authored Markdown, messages, code-owned facts, and other sections marked as evidence. Page metadata is judged as a `head` section, including graph pages outside rendered capture. `excludeHeads` accepts path globs to omit metadata while keeping captured sections in the gate.
 
 The default cutoff is `0.8` only when omitted. Any probability at or above the configured cutoff is a violation, and values below it pass. Changing the cutoff reuses answers and recalculates verdicts.
+
+## Ask only what an edit affects
+
+By default, every rule sees every fact and all context, so editing one fact asks every question again. Declare a scope to list the facts and context a rule needs:
+
+```ts
+claims: {
+  rules,
+  model: "typesafe/jev",
+  context: { pricing: pricingPolicy, voice: voiceGuide },
+  scopes: {
+    misstatesPrice: { facts: ["*Price"], context: ["pricing"] },
+    namesCompetitor: { facts: [], context: ["voice"] },
+  },
+},
+```
+
+`facts` takes globs over fact ids. Facts a section renders with `<Fact>` are always included. List every fact the rule compares copy with: the model cannot catch hand-typed copy that contradicts a fact outside the scope. Leave the scope out if you are unsure. A scope that names an unknown rule, fact or context fails the check.
+
+Rules with the same scope share one model call per section, so each distinct scope adds a call. Add scopes without changing copy, facts, context or rules in the same edit. `pagegraph claims check` then reuses the answers you already committed instead of asking again.
+
+## Remove unused answers
+
+`pagegraph claims check` records the answers each environment uses in `.pagegraph/decisions/claims/usage/`. Commit these files with the answers. Both `claims check` and `pagegraph check` report how many answers no environment uses. To delete them, run `claims check` in every environment that has its own copy, facts, rules or model, then name them all:
+
+```sh
+pagegraph claims check
+pagegraph claims check --dev http://localhost:3000
+pagegraph claims prune --environment build-production --environment serve-development
+```
+
+An environment is named after its Vite command and mode. If something else changes its answers, such as an environment variable, set `claims.environment` to a distinct name. To retire an environment, delete its usage file. Answers that only your tests replay count as unused.
 
 ## Choose the model transport
 

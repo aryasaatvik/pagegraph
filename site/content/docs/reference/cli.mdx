@@ -5,9 +5,9 @@ crumb: CLI
 related: ["/docs/reference/check-rules", "/docs/reference/configuration"]
 ---
 
-The `pagegraph` binary runs on Node (`^22.19.0 || >=24`) and [Bun](https://bun.sh). `bunx --bun pagegraph` selects Bun when both are installed. It bundles PageGraph's Effect, TypeSafe provider runtime and Pi agent runtime, so it does not depend on the app's Effect version. `vite` stays a peer, because graph commands load your app through Vite at runtime, and `lighthouse` is only needed by `pagegraph audit`.
+Run `pagegraph` on Node (`^22.19.0 || >=24`) or [Bun](https://bun.sh). Use `bunx --bun pagegraph` to select Bun when both are installed. The CLI bundles Effect, the TypeSafe provider runtime and the Pi agent runtime, so your app can use its own Effect version. Graph commands load your app through Vite at runtime, so `vite` remains a peer dependency. Only `pagegraph audit` needs `lighthouse`.
 
-A TypeScript `pagegraph.config.ts` on Node may import neighbouring files without an extension, but Node only strips types: enums, `.tsx` files and `tsconfig.json` path aliases need Bun. The CLI reads `.env` files from the working directory on both.
+Use Bun if `pagegraph.config.ts` uses enums, imports `.tsx` files or relies on `tsconfig.json` path aliases. Node only strips types. Both runtimes support extensionless relative imports in `pagegraph.config.ts` and read `.env` files from the working directory.
 
 The graph commands acquire your graph through `pagegraph.config.ts` at the app root. Rename an existing `seo.config.ts`, `.js` or `.mjs` to its `pagegraph.config.*` equivalent.
 

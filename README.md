@@ -178,9 +178,9 @@ import { robotsTxt } from "pagegraph/tanstack-start/server";
 export const Route = createFileRoute("/robots.txt")({ server: { handlers: { GET: robotsTxt } } });
 ```
 
-`robotsTxt`, `sitemapXml` and `llmsTxt` also take the origin a deployment learns at runtime. A build
-answering on any other origin than its configured one is closed to crawlers unless you pass
-`indexable: true`:
+You can pass `origin` to `robotsTxt`, `sitemapXml` and `llmsTxt` at runtime.
+If you pass a different origin from the configured one, `robotsTxt` disallows all
+crawlers unless you also pass `indexable: true`.
 
 ```ts
 const GET = () => robotsTxt({ origin: env.PUBLIC_ORIGIN });
@@ -269,11 +269,12 @@ export default defineSeoConfig({
 
 ### Render robots.txt yourself
 
-`renderRobots` does not invent a Content-Signal. Pass `contentSignal` for
-the value (the plugin prefixes `Content-Signal: `), `directives` for extra
-group lines, and `transform` if you need to wrap or replace the whole file.
-Preview hosts (`indexable: false`) drop `contentSignal` and `directives`;
-`transform` still runs.
+To add a `Content-Signal` line, pass only its value as `contentSignal`. `renderRobots`
+adds the `Content-Signal: ` prefix and omits the line by default. Use `directives` for
+extra lines in the user-agent group and `transform` to wrap or replace the whole file.
+
+On preview hosts (`indexable: false`), `renderRobots` ignores `contentSignal` and
+`directives` but still runs `transform`.
 
 ## Authored pages
 

@@ -1,7 +1,8 @@
 # Contributing
 
-Use Bun 1.4.4, pinned in `package.json`, and Node.js 24 for the packed-consumer checks. The packed CLI has to
-pass the same checks on Node and Bun; CI repeats them on Node 22.19, the oldest supported release.
+Use Bun 1.4.4 (pinned in `package.json`) and Node.js 24 for the packed-consumer checks.
+The packed CLI must pass the same checks on both runtimes. CI also runs them on
+Node 22.19, the oldest supported release.
 
 ```sh
 bun install --frozen-lockfile
@@ -22,8 +23,9 @@ The install-time `prepare` hook builds the package so local consumers can resolv
 | `release:publish` | Run the gated Tegami CI version-PR/publication route used by the Publish workflow.                                                                                                                                                       |
 
 `format` writes formatting; `format:check`, `lint`, `typecheck`, and `test` can also run separately.
-The quick start check writes the README's own code blocks into `tests/fixtures/quick-start-app`, so a
-block that opens with a `// <path>` comment must be a complete file.
+
+Each README quick start code block that starts with `// <path>` must contain a complete file.
+The quick start check writes these blocks to `tests/fixtures/quick-start-app`.
 
 Normal tests use temporary fixtures, local servers, and scripted model responses rather than live
 provider accounts. Keep generated fixture output out of commits.

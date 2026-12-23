@@ -13,6 +13,7 @@ import type { AnyRouteMatch, MetaDescriptor } from "@tanstack/react-router";
 import { applyTitleTemplate, type SeoPageHead } from "../core/declare";
 
 import { resolveOgImage } from "../core/graph";
+import { twinPath } from "../markdown/twin";
 
 import { resolveCrumbTrail } from "./breadcrumbs";
 import type { JsonLdEntry } from "./json-ld-composition";
@@ -27,7 +28,11 @@ export interface SeoHeadCtx {
 
 export interface SeoHead {
   meta: NonNullable<AnyRouteMatch["meta"]>;
-  links: Array<{ rel: "canonical"; href: string }>;
+  links: Array<
+    | { rel: "canonical"; href: string }
+    /** The page's Markdown twin, for a route that declares `staticData.markdown`. */
+    | { rel: "alternate"; type: "text/markdown"; href: string }
+  >;
 }
 
 /** The render API, bound to one site identity. */
@@ -62,7 +67,8 @@ export function createSeo(config: SeoConfig): Seo {
   const jsonLd = createJsonLd(config);
 
   const seoHead = (ctx: SeoHeadCtx, instance: SeoPageHead): SeoHead => {
-    const canonical = `${origin}${instance.canonicalPath ?? normalizePathname(ctx.match.pathname)}`;
+    const pathname = normalizePathname(ctx.match.pathname);
+    const canonical = `${origin}${instance.canonicalPath ?? pathname}`;
     const title = applyTitleTemplate(ctx.match.staticData.seo?.titleTemplate, instance.title);
     const resolvedOgTitle = instance.ogTitle ?? title;
     const resolvedOgDescription = instance.ogDescription ?? instance.description;
@@ -70,7 +76,7 @@ export function createSeo(config: SeoConfig): Seo {
     const { article } = instance;
     const image = resolveOgImage(
       {
-        path: instance.canonicalPath ?? normalizePathname(ctx.match.pathname),
+        path: instance.canonicalPath ?? pathname,
         kind: routeSeo?.kind ?? "page",
         head: {
           title,
@@ -212,6 +218,14 @@ export function createSeo(config: SeoConfig): Seo {
       meta: meta as NonNullable<AnyRouteMatch["meta"]>,
       links: [{ rel: "canonical", href: canonical }],
     };
+    // As in the graph, an index route inherits the declaration of a layout at the same URL. The link
+    // is root-relative because each deployment serves its own twins, previews included.
+    const hasTwin = ctx.matches.some(
+      (match) =>
+        normalizePathname(match.pathname) === pathname && match.staticData.markdown !== undefined,
+    );
+    if (hasTwin)
+      head.links.push({ rel: "alternate", type: "text/markdown", href: twinPath(pathname) });
     return config.transformHead === undefined ? head : config.transformHead(head);
   };
 

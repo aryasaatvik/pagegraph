@@ -11,6 +11,7 @@ import type { PageDocument } from "../markdown/document";
 import { hashDocument } from "../markdown/document";
 import { CaptureBundle, PageDocument as PageDocumentSchema } from "../markdown/schema";
 import { documentMarkdown } from "../markdown/markdown";
+import { twinPath } from "../markdown/twin";
 
 import { MARKDOWN_CAPTURE_PATH } from "./markdown-path";
 
@@ -106,7 +107,7 @@ export async function persistMarkdownCapture(
   for (const [index, document] of bundle.documents.entries()) {
     const name = names[index];
     const destination = resolve(directory, `${name}.json`);
-    const twin = resolve(clientOutDir, `${name}.md`);
+    const twin = resolve(clientOutDir, twinPath(document.path).slice(1));
     await mkdir(dirname(destination), { recursive: true });
     await writeFile(destination, JSON.stringify(document));
     await mkdir(dirname(twin), { recursive: true });

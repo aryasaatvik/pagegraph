@@ -1,5 +1,6 @@
 import handler from "@tanstack/react-start/server-entry";
-import { markdownRequest } from "pagegraph/tanstack-start/markdown";
+import { env } from "cloudflare:workers";
+import { withMarkdown } from "pagegraph/tanstack-start/markdown";
 
 declare module "@tanstack/react-start" {
   interface Register {
@@ -7,9 +8,8 @@ declare module "@tanstack/react-start" {
   }
 }
 
+const server = withMarkdown(handler, { assets: env.ASSETS });
+
 export default {
-  async fetch(request: Request) {
-    const options = { context: { fixtureHost: "forwarded" } };
-    return (await markdownRequest(request, options)) ?? handler.fetch(request, options);
-  },
+  fetch: (request: Request) => server.fetch(request, { context: { fixtureHost: "forwarded" } }),
 };

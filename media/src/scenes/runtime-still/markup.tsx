@@ -13,11 +13,11 @@ export const runtimeEntries = [
   },
   {
     entry: "pagegraph/tanstack-start/server",
-    does: "robotsTxt, sitemapXml, and llmsTxt route handlers",
+    does: "robotsTxt, sitemapXml, llmsTxt, and llmsFullTxt route handlers",
   },
   {
     entry: "pagegraph/tanstack-start/markdown",
-    does: "markdownRequest, the Start server capture adapter",
+    does: "withMarkdown, which serves Markdown twins on request",
   },
   { entry: "pagegraph/tanstack-start/react", does: "The capture-aware Link" },
   { entry: "pagegraph/tanstack-start/prerender-worker", does: "The non-deployed prerender Worker" },

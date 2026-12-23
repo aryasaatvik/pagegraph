@@ -310,20 +310,21 @@ try {
       "-e",
       `
       import { mock } from "bun:test";
-      mock.module("virtual:pagegraph/runtime", () => ({ graph: null, site: null, markdown: null, facts: undefined }));
-      const { markdownRequest } = await import("pagegraph/tanstack-start/markdown");
+      mock.module("virtual:pagegraph/runtime", () => ({ graph: { nodes: [], edges: [] }, site: null, markdown: null, facts: undefined }));
+      const { withMarkdown } = await import("pagegraph/tanstack-start/markdown");
+      const server = withMarkdown({ fetch: async () => new Response("app") });
       const savedProcess = globalThis.process;
       const requests = ["/pricing.md", "/__pagegraph/markdown.json", "/pricing.document.json"]
         .map(path => new Request("https://example.com" + path));
       let pending;
       try {
         globalThis.process = undefined;
-        pending = requests.map(request => markdownRequest(request));
+        pending = requests.map(request => server.fetch(request));
       } finally {
         globalThis.process = savedProcess;
       }
       const responses = await Promise.all(pending);
-      if (responses[0] !== null || responses[1]?.status !== 404 || responses[2]?.status !== 404)
+      if (await responses[0].text() !== "app" || responses[1]?.status !== 404 || responses[2]?.status !== 404)
         throw new Error("Capture gating failed without Node compatibility");
     `,
     ],
@@ -423,12 +424,12 @@ try {
     import { claimsFamily, claimsInput } from "pagegraph/claims";
     import { defineSeoConfig } from "pagegraph/config";
     import { Decision } from "effect/ai";
-    import { markdownRequest } from "pagegraph/tanstack-start/markdown";
+    import { withMarkdown } from "pagegraph/tanstack-start/markdown";
     const rules = Decision.make({
       input: claimsInput,
       decisions: { unsupported: Decision.probability({ instructions: "Unsupported?" }) },
     });
-    void [checkGraph, pageHeads, defineFacts({ count: fact.number(1) }), createSeo, defineSeoConfig, markdownRequest, Audit, compareAuditReports, claimsFamily(rules)];
+    void [checkGraph, pageHeads, defineFacts({ count: fact.number(1) }), createSeo, defineSeoConfig, withMarkdown, Audit, compareAuditReports, claimsFamily(rules)];
   `,
   );
   await runSuccessfully(

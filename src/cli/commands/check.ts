@@ -17,6 +17,7 @@ import {
   type RenderedDocument,
 } from "../../core/content";
 import type { SeoGraph } from "../../core/graph";
+import { checkRenderedLanguages, checkSitemapDrafts } from "../../core/language-checks";
 import { normalizePath } from "../../core/links";
 import { renderRobots } from "../../core/projections";
 import { acquireLoadedGraph, loadSeoProjectConfig } from "../load-config";
@@ -113,12 +114,35 @@ const renderDocument = async (
   return { path, ok: true, finalPath: normalizePath(new URL(probe.finalUrl)), html: probe.body };
 };
 
+/** The served sitemap, when the site has drafts it could leak. A site without one lists nothing. */
+const fetchSitemap = async (origin: URL, options: RenderOptions): Promise<string | undefined> => {
+  const probe = await probeHttp(
+    {
+      kind: "sitemap",
+      method: "GET",
+      accept: "application/xml",
+      url: new URL("/sitemap.xml", origin),
+    },
+    {
+      allowPrivate: options.allowPrivate,
+      timeoutMs: options.timeoutMs,
+      maxBodyBytes: options.maxBodyBytes,
+      captureBody: true,
+      sameOrigin: origin.origin,
+    },
+  );
+  return probe.ok ? probe.body : undefined;
+};
+
 /** Fetch every rendered-check target from `site`. */
 const renderSite = (
   graph: SeoGraph,
   site: string,
   options: RenderOptions,
-): Effect.Effect<ReadonlyArray<RenderedDocument>, SeoCliError> =>
+): Effect.Effect<
+  { readonly documents: ReadonlyArray<RenderedDocument>; readonly sitemap: string | undefined },
+  SeoCliError
+> =>
   Effect.gen(function* () {
     let origin: URL;
     try {
@@ -133,9 +157,14 @@ const renderSite = (
     }
     const targets = renderedCheckTargets(graph);
     yield* Effect.logInfo(`Rendering ${targets.length} declared page(s) from ${origin.origin}…`);
-    return yield* Effect.promise(() =>
+    const documents = yield* Effect.promise(() =>
       mapLimit(targets, options.concurrency, (path) => renderDocument(origin, path, options)),
     );
+    const hasDrafts = graph.languages?.translations.some(({ status }) => status === "draft");
+    const sitemap = hasDrafts
+      ? yield* Effect.promise(() => fetchSitemap(origin, options))
+      : undefined;
+    return { documents, sitemap };
   });
 
 /** Parse one `"<path-glob>=<n>"` coverage rule; both halves are user input. */
@@ -232,8 +261,12 @@ export const checkCommand = Command.make("check", {
       );
       let rendered: { readonly site: string; readonly pages: number } | undefined;
       if (Option.isSome(flags.site)) {
-        const documents = yield* renderSite(graph, flags.site.value, renderOptions);
-        violations.push(...checkRenderedContent(graph, documents, config.content));
+        const { documents, sitemap } = yield* renderSite(graph, flags.site.value, renderOptions);
+        violations.push(
+          ...checkRenderedContent(graph, documents, config.content),
+          ...checkRenderedLanguages(graph, documents),
+          ...(sitemap === undefined ? [] : checkSitemapDrafts(graph, sitemap)),
+        );
         rendered = { site: flags.site.value, pages: documents.length };
       }
       const claims = yield* replayConfiguredClaims(loaded);

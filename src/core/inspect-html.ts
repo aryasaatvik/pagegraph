@@ -43,6 +43,23 @@ export interface LiveHeadReport {
   issues: Array<string>;
 }
 
+/** The document's `<html lang>`. Pure. */
+export const documentLanguage = (html: string): string | undefined =>
+  parseAttrs(html.match(/<html\b[^>]*>/i)?.[0] ?? "")["lang"];
+
+/** The language versions a document's head links to. Pure. */
+export const languageAlternates = (
+  html: string,
+): ReadonlyArray<{ readonly language: string; readonly href: string }> => {
+  const head = html.match(/<head[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
+  return (head.match(/<link\b[^>]*>/gi) ?? []).flatMap((tag) => {
+    const { rel, hreflang, href } = parseAttrs(tag);
+    return rel === "alternate" && hreflang !== undefined && href !== undefined
+      ? [{ language: hreflang, href }]
+      : [];
+  });
+};
+
 /** Pull double/single-quoted attributes off a single tag string. */
 const parseAttrs = (tag: string): Record<string, string> => {
   const attrs: Record<string, string> = {};

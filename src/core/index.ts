@@ -36,6 +36,10 @@ export type {
   SeoSource,
 } from "./graph";
 
+export { checkRenderedLanguages, checkSitemapDrafts } from "./language-checks";
+export { pageVersions } from "./languages";
+export type { PageVersion, SeoLanguages, SeoTranslation } from "./languages";
+
 export { contentCollection } from "./collections";
 export type { ContentCollectionOptions, ContentEntry } from "./collections";
 

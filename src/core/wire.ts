@@ -6,6 +6,7 @@
  */
 
 import type { SeoEdge, SeoGraph, SeoNode, SeoSource } from "./graph";
+import type { SeoLanguages } from "./languages";
 
 export interface SeoGraphJson {
   readonly nodes: ReadonlyArray<SeoNode>;
@@ -13,6 +14,7 @@ export interface SeoGraphJson {
   readonly collisions?:
     | ReadonlyArray<{ readonly path: string; readonly sources: ReadonlyArray<SeoSource> }>
     | undefined;
+  readonly languages?: SeoLanguages | undefined;
 }
 
 export function graphToJson(graph: SeoGraph): SeoGraphJson {
@@ -29,6 +31,7 @@ export function graphToJson(graph: SeoGraph): SeoGraphJson {
     })),
     edges: graph.edges,
     collisions: graph.collisions,
+    languages: graph.languages,
   };
 }
 
@@ -37,5 +40,6 @@ export function graphFromJson(json: SeoGraphJson): SeoGraph {
     nodes: new Map(json.nodes.map((node) => [node.path, node])),
     edges: [...json.edges],
     collisions: json.collisions,
+    languages: json.languages,
   };
 }

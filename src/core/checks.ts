@@ -19,6 +19,7 @@
 import type { SitemapPolicy } from "./declare";
 import { freshnessReport, type FreshnessPolicy } from "./freshness";
 import type { SeoGraph, SeoNode } from "./graph";
+import { liveTranslations, pageVersions } from "./languages";
 import type { LinkEdge } from "./links";
 import { isNoindex, isSitemapEligible, pageRobots, parseDeclaredDate } from "./projections";
 import { decidingRule, parseWildcardRules } from "./robots-rules";
@@ -82,13 +83,16 @@ const isInstance = (node: SeoNode): boolean => node.source !== "route";
 /** One page's search result as declared: its full title, after any template, and description. */
 interface SearchListing {
   readonly path: string;
+  /** Pages in different languages may share a title. */
+  readonly language: string | undefined;
   readonly title: string | undefined;
   readonly description: string | undefined;
 }
 
 /**
- * Every page whose title and description the graph knows. A route is left out when search never
- * shows its declared head: a redirect, a noindex page, or a `$param` template.
+ * Every page whose title and description the graph knows, with its live translations. A route is
+ * left out when search never shows its declared head: a redirect, a noindex page, or a `$param`
+ * template.
  */
 const searchListings = (graph: SeoGraph): ReadonlyArray<SearchListing> =>
   [...graph.nodes.values()]
@@ -97,26 +101,37 @@ const searchListings = (graph: SeoGraph): ReadonlyArray<SearchListing> =>
         isInstance(node) ||
         (node.policy.redirectTo === undefined && !isNoindex(node) && !node.path.includes("$")),
     )
-    .map((node) => ({
-      path: node.path,
-      title: (node.head?.title ?? node.instance?.title)?.trim() || undefined,
-      description: (node.head?.description ?? node.instance?.description)?.trim() || undefined,
-    }));
+    .flatMap((node) => [
+      {
+        path: node.path,
+        language: graph.languages?.default,
+        title: (node.head?.title ?? node.instance?.title)?.trim() || undefined,
+        description: (node.head?.description ?? node.instance?.description)?.trim() || undefined,
+      },
+      ...liveTranslations(graph, node.path).map(({ path, language, title, description }) => ({
+        path,
+        language,
+        title: title?.trim() || undefined,
+        description: description?.trim() || undefined,
+      })),
+    ]);
 
-/** Groups of two or more pages that share the same title or description. */
+/** Groups of two or more pages in one language that share the same title or description. */
 const sharedListings = (
   graph: SeoGraph,
   field: "title" | "description",
 ): ReadonlyArray<readonly [value: string, listings: ReadonlyArray<SearchListing>]> => {
   const groups = new Map<string, Array<SearchListing>>();
   for (const listing of searchListings(graph)) {
-    const value = listing[field];
-    if (value === undefined) continue;
-    const group = groups.get(value);
+    if (listing[field] === undefined) continue;
+    const key = `${listing.language}\u0000${listing[field]}`;
+    const group = groups.get(key);
     if (group) group.push(listing);
-    else groups.set(value, [listing]);
+    else groups.set(key, [listing]);
   }
-  return [...groups].filter(([, listings]) => listings.length > 1);
+  return [...groups.values()]
+    .filter((listings) => listings.length > 1)
+    .map((listings) => [listings[0]?.[field] ?? "", listings]);
 };
 
 const lengthFindings = (
@@ -338,6 +353,28 @@ const CHECK_RULES: ReadonlyArray<CheckRule> = [
               ]
             : [],
         );
+      }),
+  },
+  {
+    // `languages` owns these URLs. A page declared at one is never served, and one at a draft's
+    // URL would publish it.
+    name: "declared-translation",
+    severity: "structural",
+    evaluate: (graph) =>
+      (graph.languages?.translations ?? []).flatMap(({ path, source, language, status }) => {
+        const node = graph.nodes.get(path);
+        if (node === undefined) return [];
+        const leak =
+          status === "draft" && isSitemapEligible(node)
+            ? " and puts that draft in the sitemap"
+            : "";
+        return [
+          {
+            path,
+            message: `"${path}" is the "${language}" version of "${source}", but a ${node.source} page also declares it${leak}.`,
+            fix: `Remove the ${node.source} page, or take "${source}" out of the "${language}" pages.`,
+          },
+        ];
       }),
   },
   {
@@ -582,7 +619,9 @@ export function checkRenderedCoverage(
 export function checkRobotsAccess(graph: SeoGraph, robotsTxt: string): Array<Violation> {
   const rules = parseWildcardRules(robotsTxt);
   const urls = [
-    ...[...graph.nodes.values()].filter(isSitemapEligible).map((node) => node.path),
+    ...[...graph.nodes.values()]
+      .filter(isSitemapEligible)
+      .flatMap(({ path }) => [path, ...pageVersions(graph, path).map((version) => version.path)]),
     "/sitemap.xml",
     ...([...graph.nodes.values()].some(
       (node) =>

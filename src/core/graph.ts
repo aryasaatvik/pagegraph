@@ -27,6 +27,7 @@ import {
   type SeoKind,
   type SeoImage,
 } from "./declare";
+import type { SeoLanguages } from "./languages";
 
 /**
  * Where a node came from: `"route"` for a structural route declaration, or the
@@ -90,6 +91,8 @@ export interface SeoGraph {
   edges: Array<SeoEdge>;
   /** Exact-path ownership conflicts encountered while assembling graph sources. */
   collisions?: ReadonlyArray<{ path: string; sources: ReadonlyArray<SeoSource> }> | undefined;
+  /** Translated versions of the nodes, on a site with more than one language. */
+  languages?: SeoLanguages | undefined;
 }
 
 /** One concrete page produced by a collection. */

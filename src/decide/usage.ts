@@ -27,8 +27,9 @@ const UsageRecord = Schema.Struct({
 const ANSWER_FILE = /^([0-9a-f]{64})\.json$/;
 
 const usageDirectory = (cache: DecisionCache) => join(cache.directory, "usage");
+/** A leading dot is escaped too: hidden files here are the system's or a write in progress. */
 const usageFile = (cache: DecisionCache, environment: string) =>
-  join(usageDirectory(cache), `${encodeURIComponent(environment)}.json`);
+  join(usageDirectory(cache), `${encodeURIComponent(environment).replace(/^\./, "%2E")}.json`);
 
 /** Sorted by input, so an edited page changes adjacent lines. */
 const encodeUses = (uses: ReadonlyArray<DecisionUse>): string => {

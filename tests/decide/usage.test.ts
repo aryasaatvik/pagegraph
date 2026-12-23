@@ -48,6 +48,16 @@ describe("answer usage", () => {
     ]);
   });
 
+  it("reads back an environment whose name starts with a dot", async () => {
+    const target = cache();
+    await answer(target, "1");
+    await Effect.runPromise(recordUsage(target, ".preview", [use("1")]));
+    expect(await Effect.runPromise(answerUsage(target, "build-production", []))).toMatchObject({
+      environments: [".preview"],
+      unused: [],
+    });
+  });
+
   it("notices when an environment's questions changed since it was recorded", async () => {
     const target = cache();
     await Effect.runPromise(recordUsage(target, "build-production", [use("1"), use("2")]));

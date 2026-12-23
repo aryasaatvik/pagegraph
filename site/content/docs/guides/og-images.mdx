@@ -21,7 +21,7 @@ head: {
 
 For collection pages, return `image` from `contentCollection`'s `entry` mapping and pass the same value to `seoHead(ctx, { ...head, image })` at render time. Existing `article.image` strings remain supported. Precedence is `head.image`, then `article.image`, then the resolver.
 
-An image emits `og:image`, optional `og:image:width`, `og:image:height` and `og:image:alt`, plus `twitter:image` and `twitter:card=summary_large_image`. Without an image, the card is `summary`. `site.defaultImage` is an optional fallback for the Article JSON-LD `image` only. It does not satisfy social-image coverage.
+An image emits `og:image`, optional `og:image:width`, `og:image:height` and `og:image:alt`, plus `twitter:image` and `twitter:card=summary_large_image`. Without an image, the card is `summary`. Only Article JSON-LD uses `site.defaultImage` as a fallback for `image`. This optional setting does not satisfy social-image coverage.
 
 ## Share a resolver
 

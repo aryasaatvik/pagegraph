@@ -88,7 +88,7 @@ function PricingPage() {
 
 `seo.head` returns the `meta` and canonical `links` that TanStack renders into `<head>`: title, description, Open Graph and Twitter cards, robots, and the JSON-LD each page warrants. A BreadcrumbList is added on the matched leaf when its crumb trail has two or more entries. Article, FAQPage, Service and ItemList are added when the head declares them.
 
-To link pages to each other, add `related: ["/docs"]` to `staticData.seo`. Each target needs its own declaration with a `link`.
+To link to `/docs`, add `related: ["/docs"]` to `staticData.seo`. Each target page must declare its own `link`.
 
 A route that renders from `loaderData` calls `seoHead(ctx, instance)` in its own `head()` and declares a `titleTemplate` such as `"%s | Example Blog"`. `seoHead` applies it, and the graph applies it to the route's collection pages.
 
@@ -160,13 +160,13 @@ Run the check from the app root:
 bunx pagegraph check # or npx pagegraph check
 ```
 
-The check passes and warns that `/pricing` has no social image. Add one with [Add per-page Open Graph images](/docs/guides/og-images), then remove the `ogImage` line: by default a sitemap page without an image fails the check.
+The check passes with a warning because `/pricing` has no social image. [Add a social image](/docs/guides/og-images) and remove the `ogImage` line. By default, the check fails if a sitemap page has no social image.
 
 It exits 1 on structural violations and reports editorial findings without failing. Stdout is data and stderr is status, so `pagegraph check --json | jq` works.
 
 ## 6. Add content pages, if you have them
 
-Pages behind a param route such as `/blog/$slug` enter the graph through a collections module. Name it in the plugin with `collections: "src/lib/collections.ts"`:
+For a dynamic route like `/blog/$slug`, use a collections module to add individual pages to the graph. Set `collections: "src/lib/collections.ts"` in the plugin options.
 
 ```ts
 // src/lib/collections.ts — evaluated in the app's Vite pipeline
@@ -189,6 +189,6 @@ export const collections = () => [
 
 ## Next steps
 
-To fail the build when a new route declares no SEO, turn on the [coverage gate](/docs/guides/coverage-gate).
+To fail the build when a covered page declares neither `staticData` nor `head`, enable the [coverage gate](/docs/guides/coverage-gate).
 
 Run `pagegraph check` in CI, and add `--site` to check the rendered HTML as well. See [Gate CI with pagegraph check](/docs/guides/ci-check). To see why one declaration can drive all of these outputs, read [The graph](/docs/concepts/the-graph).

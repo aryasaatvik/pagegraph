@@ -4,44 +4,45 @@ packages:
     type: minor
 ---
 
-### Keep build output when the CLI loads your app
+### `pagegraph check` no longer deletes your Cloudflare build
 
-`pagegraph check` and other graph commands no longer make Vite plugins behave as if a build is
-starting. With `@cloudflare/vite-plugin` and a `cloudflare.config.ts`, `check` deleted the whole
-`.cloudflare/output` directory, so `build && check && deploy` had nothing to deploy.
+With `@cloudflare/vite-plugin` and a `cloudflare.config.ts` file, `pagegraph check` used to delete
+`.cloudflare/output` after the build. That left nothing to deploy in `build && check && deploy`.
 
-Your `vite.config.ts` still receives `command: "build"`, but plugin hooks now see `serve`. If a
-plugin computes a value your routes read from the command, such as a `define`, set that value in
-the config file instead.
+### Breaking changes to check when upgrading
 
-When `NODE_ENV` is unset, these commands now default it to `production`, as `vite build` does,
-instead of `development`.
+- **Home page URL.** Update tests that expect `https://example.com` without the trailing slash.
+  `sitemap.xml` and the Organization and WebSite JSON-LD now use `https://example.com/`, matching
+  the canonical URL and `og:url`. Use `pageUrl(origin, path)` from `pagegraph` for the same format
+  in your own links.
+- **Article headlines.** Check the `headline` in your Article JSON-LD. PageGraph now uses
+  `ogTitle` if present, otherwise `title`, without the route's `titleTemplate` suffix.
+- **Sitemap pages with `noindex`.** If a route requests sitemap inclusion but sets `noindex` in
+  `staticData.seo.head.robots`, PageGraph now excludes it from the sitemap and `pagegraph check`
+  fails with `sitemap-noindex-contradiction`. Remove the `sitemap` policy or set `sitemap: false`.
+  PageGraph now uses the rendered robots value everywhere. `head.robots` takes precedence over
+  the route's `robots`, and `none` counts as `noindex`.
 
-### Breaking change — the home page URL always ends in a slash
+### How graph commands load your Vite config
 
-`sitemap.xml` and the Organization and WebSite JSON-LD now write the home page as
-`https://example.com/`, as the canonical and `og:url` already did. Update tests that expect it
-without the slash. `pageUrl(origin, path)` from `pagegraph` returns the same form for your own links.
+`pagegraph check` and other graph commands still pass `command: "build"` to `vite.config.ts`,
+but plugin hooks now see `serve`. If a plugin uses the command to compute a value your routes
+read, such as a `define`, set that value in `vite.config.ts` instead.
 
-### Breaking change — `noindex` in a page's `head` removes it from the sitemap
+When `NODE_ENV` is unset, these commands now default to `production` instead of `development`,
+matching `vite build`.
 
-A page that declares `noindex` only in `staticData.seo.head.robots` used to stay in the sitemap.
-PageGraph now uses the value the page renders everywhere: `head.robots`, then the route's `robots`.
-`none` counts as `noindex`. If the route also declares a `sitemap` policy, `pagegraph check` now
-fails with `sitemap-noindex-contradiction`: remove the policy or set `sitemap: false`.
+### Choose the Article image and type
 
-### Breaking change — Article JSON-LD describes the post
-
-The Article `headline` is now the page's `ogTitle` or `title`, without the route's `titleTemplate`
-suffix. `site.defaultImage` is optional. If you set it to a logo only to satisfy the type, remove
-it, and articles without an image omit `image`. Set `article.type` to `"BlogPosting"` or
-`"NewsArticle"` to emit those types.
+`site.defaultImage` is now optional. If you set it to a logo only to satisfy the type, remove it.
+Articles without an image then omit `image` from JSON-LD. Set `article.type` to `"BlogPosting"`
+or `"NewsArticle"` to emit that type.
 
 ### Let crawlers read a preview's `noindex`
 
-A host with `indexable: false` disallows all crawling, which also hides any `noindex` the host sends.
-Set `robots: { crawlWhenNotIndexable: true }` to allow crawling there. The host must send
-`noindex` itself, for example as an `X-Robots-Tag` header. The default is unchanged.
+By default, `indexable: false` blocks all crawling, so crawlers can't read the host's `noindex`.
+Set `robots: { crawlWhenNotIndexable: true }` to allow crawling. The host must send its own
+`noindex`, for example in an `X-Robots-Tag` header.
 
 ### Enforce SEO coverage without route groups
 

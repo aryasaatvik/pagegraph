@@ -151,8 +151,8 @@ export default defineConfig({
 ```
 
 - The graph evaluates every route file that declares `staticData` in a Node environment named `pagegraph`, never `routeTree.gen.ts`. A route that imports a server-runtime-only module (`cloudflare:workers`) fails with its file name; if it is an app surface rather than a public page, add it to `exclude` (route-file globs relative to `src/routes`).
-- `routeConfig` is the coverage gate: dev and `vite build` fail when a page in an enforced group has neither `staticData` nor `head`. A site without route groups needs only `routeConfig: { enforceCoverageIn: "all" }`, which covers every page not in `exclude`. Its `robotsExclusions` join `robots.disallow`.
-- `indexable: false` (previews, local) serves a disallow-all robots.txt with no Sitemap line. When that host sends its own `noindex`, `robots: { crawlWhenNotIndexable: true }` lets crawlers read it. For an origin known only at runtime, call `robotsTxt({ origin })`, `sitemapXml({ origin })` or `llmsTxt({ origin })`.
+- `routeConfig` enables the coverage gate. Dev and `vite build` fail if a covered page declares neither `staticData` nor `head`. Without route groups, use `routeConfig: { enforceCoverageIn: "all" }` to check every page except those matching `exclude`. PageGraph adds `robotsExclusions` to `robots.disallow`.
+- For previews and local builds, `indexable: false` omits the Sitemap line from `robots.txt` and blocks crawling by default. If the host sends its own `noindex`, set `robots: { crawlWhenNotIndexable: true }` so crawlers can read it. For an origin known only at runtime, call `robotsTxt({ origin })`, `sitemapXml({ origin })` or `llmsTxt({ origin })`.
 
 **6. Serve robots.txt and sitemap.xml.** They are routes, because their output depends on the deployment.
 
@@ -178,7 +178,7 @@ export default defineSeoConfig({
 });
 ```
 
-A sitemap page without a social image fails `check` by default. Declare `head.image` or an `ogImage` resolver; while a site has no images, set `ogImage: { severity: "editorial" }` here to warn instead.
+A sitemap page without a social image fails `check` by default. Declare `head.image` or use an `ogImage` resolver. Until you add images, set `ogImage: { severity: "editorial" }` here to warn instead.
 
 `tanstackStartGraph` returns the graph and site identity from the Vite plugin. It uses the built site by default; pass `command: "serve"` with `mode: "development"` to inspect a dev host. Keep origin, indexability, and robots settings in `pagegraph()`. Optional CLI fields: `coverage` (`[{ path, minInbound }]`, contextual-link minimums enforced by `check`), `content`, `freshness`, and `workflows`. Build-time head consumers use `loadPageHeads(tanstackStartGraph({ root }), { exclude })` from `pagegraph/config`.
 

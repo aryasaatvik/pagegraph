@@ -113,8 +113,7 @@ FAQPage, Service, ItemList when the head declares them). A route that renders fr
 `loaderData` calls `seoHead(ctx, instance)` in its own `head()` and declares a `titleTemplate` (`"%s | Example Blog"`): `seoHead` applies it,
 and the graph applies it to the route's collection pages.
 
-To link pages to each other, add `related: ["/docs"]` to `staticData.seo`. Each target needs its own
-declaration with a `link`.
+To link to `/docs`, add `related: ["/docs"]` to `staticData.seo`. Each target page must declare its own `link`.
 
 ![One declaration in staticData.seo: the fixture pricing route with its link, crumb, sitemap, head, and head.image fields, what each derives, and the check that guards it](media/exports/route-declaration.png)
 
@@ -186,13 +185,9 @@ export default defineSeoConfig({
 bunx pagegraph check # or npx pagegraph check
 ```
 
-The check passes and warns that `/pricing` has no social image. Add one with
-[Per-page Open Graph images](#per-page-open-graph-images), then remove the `ogImage` line: by default
-a sitemap page without an image fails the check.
+The check passes with a warning because `/pricing` has no social image. [Add a social image](#per-page-open-graph-images) and remove the `ogImage` line. By default, the check fails if a sitemap page has no social image.
 
-**6. Add content pages, if you have them.** Pages behind a param route such as `/blog/$slug` enter the
-graph through a collections module. Name it in the plugin with
-`collections: "src/lib/collections.ts"`:
+**6. Add content pages, if you have them.** For a dynamic route like `/blog/$slug`, use a collections module to add individual pages to the graph. Set `collections: "src/lib/collections.ts"` in the plugin options.
 
 ```ts
 // src/lib/collections.ts — evaluated in the app's Vite pipeline
@@ -213,7 +208,7 @@ export const collections = () => [
 ];
 ```
 
-To fail the build when a new route declares no SEO, turn on the [coverage gate](#coverage-gate-vite).
+To fail the build when a covered page declares neither `staticData` nor `head`, enable the [coverage gate](#coverage-gate-vite).
 
 ### Per-page Open Graph images
 
@@ -263,8 +258,7 @@ head, llms, and Markdown tooling. A generic `buildSeoGraph` caller supplies `ori
 
 An image emits `og:image`, optional `og:image:width`, `og:image:height`, and `og:image:alt`, plus
 `twitter:image` and `twitter:card=summary_large_image`. Without an image, the card is `summary`.
-`site.defaultImage` is an optional fallback for the Article JSON-LD `image` only; it does not satisfy
-social-image coverage.
+Only Article JSON-LD uses `site.defaultImage` as a fallback for `image`. This optional setting does not satisfy social-image coverage.
 
 `pagegraph check` fails sitemap-eligible pages without a resolved image. Same-origin images
 must name files under the app's `public/` directory, including absolute URLs resolved from
@@ -287,13 +281,13 @@ To add a `Content-Signal` line, pass only its value as `contentSignal`. `renderR
 adds the `Content-Signal: ` prefix and omits the line by default. Use `directives` for
 extra lines in the user-agent group and `transform` to wrap or replace the whole file.
 
-On preview hosts (`indexable: false`), `renderRobots` disallows everything. It ignores `contentSignal`
-and `directives` but still runs `transform`.
+On preview hosts (`indexable: false`), `renderRobots` blocks all crawling by default. It ignores
+`contentSignal` and `directives` but still runs `transform`.
 
-A crawler that may not fetch a page never sees its `noindex`. For a host that sends its own `noindex`,
-for example as an `X-Robots-Tag` header, set `robots: { crawlWhenNotIndexable: true }`. Its robots.txt
-then allows crawling except for `disallow`, and still lists no sitemap. PageGraph does not add the
-`noindex` for you: without one, the host can be indexed.
+Blocked crawlers can't read a page's `noindex`. If your host sends `noindex`, for example in an
+`X-Robots-Tag` header, set `robots: { crawlWhenNotIndexable: true }`. The resulting `robots.txt`
+allows crawling except on paths covered by `disallow` and still omits the sitemap.
+PageGraph doesn't add `noindex` for you. Without it, the host can be indexed.
 
 ## Authored pages
 
@@ -871,8 +865,7 @@ pagegraph({
 });
 ```
 
-A site without route groups sets `enforceCoverageIn: "all"`, which covers every page in the routes
-directory. List app-only routes in `pagegraph({ exclude })`:
+To check every page in the routes directory without route groups, set `enforceCoverageIn: "all"`. List app-only routes in `pagegraph({ exclude })`.
 
 ```ts
 pagegraph({

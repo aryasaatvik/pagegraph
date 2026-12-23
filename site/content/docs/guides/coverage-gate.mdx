@@ -26,7 +26,7 @@ pagegraph({
 });
 ```
 
-A site without route groups covers every page in the routes directory with `"all"`. List app-only routes in `exclude`:
+To check every page in the routes directory without route groups, set `enforceCoverageIn: "all"`. List app-only routes in `exclude`.
 
 ```ts
 pagegraph({
@@ -36,7 +36,7 @@ pagegraph({
 });
 ```
 
-The gate skips layouts, server routes and routes that match `exclude`. A page that should stay out of search declares `staticData.seo` with `robots: "noindex"`.
+The gate skips layouts, server routes and routes that match `exclude`. To keep a page out of search, set `robots: "noindex"` in `staticData.seo`.
 
 ## Use the derived config module
 

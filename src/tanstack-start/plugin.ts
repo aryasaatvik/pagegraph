@@ -44,6 +44,9 @@ import {
   type GraphPlan,
   type PagegraphOptions,
 } from "./graph";
+import { resolveLanguages } from "./languages/config";
+import { COPY_CAPTURE_PATH } from "./languages/copy-path";
+import { languagesPlugin } from "./languages/plugin";
 import { MARKDOWN_CAPTURE_PATH } from "./markdown-path";
 import { persistMarkdownCapture } from "./persist-markdown";
 import { transformDocumentSource } from "./source";
@@ -66,6 +69,8 @@ const RUNTIME_ENTRIES = [
   "pagegraph/tanstack-start/server",
   "pagegraph/tanstack-start/markdown",
   "pagegraph/tanstack-start/react",
+  "pagegraph/tanstack-start/languages",
+  "pagegraph/tanstack-start/languages/server",
 ];
 /** Where a build writes the graph environment's output, relative to the Vite root. */
 const BUILD_DIRECTORY = "node_modules/.cache/pagegraph/build";
@@ -132,7 +137,7 @@ const buildGraph = async (
   return evaluateGraph(runner, plan);
 };
 
-/** Start prerenders this private endpoint once; its callback writes public Markdown twins. */
+/** Start prerenders these private endpoints once; their callbacks write twins and language files. */
 export interface MarkdownPrerenderPage {
   readonly path: string;
   readonly sitemap: { readonly exclude: true };
@@ -167,6 +172,25 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
       if (started === generation) return result;
     }
   };
+
+  const currentGraph = (environment: string): Promise<AppGraph> => {
+    if (current === undefined) {
+      if (devEnvironment === undefined) {
+        throw new Error(
+          `[${PLUGIN_NAME}] the graph was not built before ${environment} imported it; build with Vite's app builder (\`vite build\`).`,
+        );
+      }
+      current = evaluateInDev(devEnvironment);
+    }
+    return current;
+  };
+
+  const languages = resolveLanguages(options.languages);
+  const { plugin: languagePlugin, persistCopy } = languagesPlugin({
+    languages,
+    graphEnvironment: GRAPH_ENVIRONMENT,
+    graph: async (environment) => (await currentGraph(environment)).graph,
+  });
 
   const graphPlugin: Plugin & { api: PagegraphPluginApi } = {
     name: PLUGIN_NAME,
@@ -275,15 +299,7 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
         // A page evaluated for the graph may import the runtime; it never serves from it.
         if (this.environment.name === GRAPH_ENVIRONMENT)
           return "export const graph = null;\nexport const site = null;\nexport const markdown = null;\nexport const facts = undefined;\n";
-        if (current === undefined) {
-          if (devEnvironment === undefined) {
-            throw new Error(
-              `[${PLUGIN_NAME}] the graph was not built before ${this.environment.name} imported it; build with Vite's app builder (\`vite build\`).`,
-            );
-          }
-          current = evaluateInDev(devEnvironment);
-        }
-        return runtimeModule(await current);
+        return runtimeModule(await currentGraph(this.environment.name));
       },
     },
   };
@@ -379,6 +395,7 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
   return Object.assign(
     [
       graphPlugin,
+      languagePlugin,
       markdownPlugin,
       runtimeModulesPlugin,
       ...(options.routeConfig === undefined
@@ -392,8 +409,17 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
           ]),
     ],
     {
-      prerenderPages:
-        options.markdown === undefined
+      prerenderPages: [
+        ...(languages === undefined
+          ? []
+          : [
+              {
+                path: COPY_CAPTURE_PATH,
+                sitemap: { exclude: true as const },
+                prerender: { onSuccess: ({ html }: { html: string }) => persistCopy(html) },
+              },
+            ]),
+        ...(options.markdown === undefined
           ? []
           : [
               {
@@ -416,7 +442,8 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
                   },
                 },
               },
-            ],
+            ]),
+      ],
     },
   );
 }

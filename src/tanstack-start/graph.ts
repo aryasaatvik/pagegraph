@@ -25,6 +25,7 @@ import {
   resolveOptions,
   type SeoRouteConfigOptions,
 } from "../vite/route-config";
+import type { LanguagesOptions } from "./languages/config";
 import { scanRoutes, type ScannedRoutes } from "./routes";
 import { decodeFacts, type Facts } from "../markdown/facts";
 
@@ -79,6 +80,12 @@ export interface PagegraphOptions {
     | undefined;
   /** Committed claims answers gate the rendered documents and graph heads at build time. */
   readonly claims?: ClaimsOptions | undefined;
+  /**
+   * Languages to serve besides the one pages are written in: `{ default: "en", es: { status:
+   * "draft", pages: ["/pricing"] } }` serves Spanish at `/es/pricing` from
+   * `pagegraph/locales/es.json`.
+   */
+  readonly languages?: LanguagesOptions | undefined;
   /** Root-relative module exporting the code-owned document facts. */
   readonly facts?: string | undefined;
   /**

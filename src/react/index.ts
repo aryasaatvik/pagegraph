@@ -63,3 +63,7 @@ export {
   useCapturePage,
 } from "./document";
 export type { Collector, FactId } from "./document";
+
+export { Plural, Var, translator, useLanguage, useT } from "./language";
+export type { LanguageMatch, PluralProps, Translate } from "./language";
+export type { MessageValues, PluralBranches } from "../languages/format";

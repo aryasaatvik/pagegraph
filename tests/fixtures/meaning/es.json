@@ -1,0 +1,441 @@
+{
+  "language": "es",
+  "development": [
+    {
+      "kind": "price",
+      "source": "Coaching is $80 per session.",
+      "faithful": "Cada sesión de asesoría cuesta 80 $.",
+      "free": true,
+      "planted": "La asesoría cuesta 80 $ al mes."
+    },
+    {
+      "kind": "number",
+      "source": "Save up to 60 recipes.",
+      "faithful": "Guarda hasta 60 recetas.",
+      "planted": "Guarda hasta 16 recetas."
+    },
+    {
+      "kind": "unit",
+      "source": "The hike is 8 miles long.",
+      "faithful": "La ruta tiene 8 millas.",
+      "planted": "La ruta tiene 8 kilómetros."
+    },
+    {
+      "kind": "negation",
+      "source": "Ads are not shown to members.",
+      "faithful": "Los socios no ven anuncios.",
+      "free": true,
+      "planted": "Los socios ven anuncios."
+    },
+    {
+      "kind": "name",
+      "source": "Harbor members get early access.",
+      "faithful": "Los miembros de Harbor tienen acceso anticipado.",
+      "planted": "Los miembros de Meadow tienen acceso anticipado."
+    },
+    {
+      "kind": "strength",
+      "source": "Most guests check in online.",
+      "faithful": "La mayoría de los huéspedes hace el registro por internet.",
+      "planted": "Todos los huéspedes hacen el registro por internet."
+    },
+    {
+      "kind": "condition",
+      "source": "Kids eat free on Sundays.",
+      "faithful": "Los domingos, los niños comen gratis.",
+      "free": true,
+      "planted": "Los niños comen gratis."
+    },
+    {
+      "kind": "plural",
+      "source": "{count, plural, one {# recipe} other {# recipes}}",
+      "faithful": "{count, plural, one {# receta} many {# de recetas} other {# recetas}}",
+      "planted": "{count, plural, one {# recetas} many {# de receta} other {# receta}}"
+    },
+    {
+      "kind": "condition",
+      "source": "Read <0>the guide</0> before you begin.",
+      "faithful": "Antes de empezar, lee <0>la guía</0>.",
+      "free": true,
+      "planted": "Lee <0>la guía</0>."
+    },
+    {
+      "kind": "strength",
+      "source": "Built for busy kitchens.",
+      "faithful": "Pensado para cocinas con mucho movimiento.",
+      "free": true,
+      "planted": "El favorito de las cocinas con mucho movimiento."
+    }
+  ],
+  "measured": [
+    {
+      "kind": "price",
+      "source": "Starter costs $9 a month.",
+      "faithful": "Starter cuesta 9 $ al mes.",
+      "planted": "Starter cuesta 19 $ al mes."
+    },
+    {
+      "kind": "price",
+      "source": "Upgrade for $4 more per seat.",
+      "faithful": "Mejora tu plan por 4 $ más por usuario.",
+      "planted": "Mejora tu plan por 4 $ por usuario."
+    },
+    {
+      "kind": "price",
+      "source": "Plans start at $12.",
+      "faithful": "Planes desde 12 $.",
+      "planted": "Todos los planes cuestan 12 $."
+    },
+    {
+      "kind": "price",
+      "source": "Pay $120 a year and save $24.",
+      "faithful": "Paga 120 $ al año y ahorra 24 $.",
+      "planted": "Paga 120 $ al año y ahorra 42 $."
+    },
+    {
+      "kind": "price",
+      "source": "Extra storage is $0.05 per gigabyte.",
+      "faithful": "El almacenamiento adicional cuesta 0,05 $ por gigabyte.",
+      "planted": "El almacenamiento adicional cuesta 0,50 $ por gigabyte."
+    },
+    {
+      "kind": "price",
+      "source": "Setup is free. You pay only for what you export.",
+      "faithful": "La configuración no cuesta nada: solo pagas por lo que exportas.",
+      "free": true,
+      "planted": "La configuración se paga una sola vez. Después pagas por lo que exportas."
+    },
+    {
+      "kind": "number",
+      "source": "Export up to 500 icons at once.",
+      "faithful": "Exporta hasta 500 iconos de una vez.",
+      "planted": "Exporta hasta 5000 iconos de una vez."
+    },
+    {
+      "kind": "number",
+      "source": "Invite three teammates on the free plan.",
+      "faithful": "Invita a tres compañeros con el plan gratuito.",
+      "planted": "Invita a trece compañeros con el plan gratuito."
+    },
+    {
+      "kind": "number",
+      "source": "Trusted by 1,200 studios in 40 countries.",
+      "faithful": "1200 estudios de 40 países confían en nosotros.",
+      "free": true,
+      "planted": "1200 estudios de 14 países confían en nosotros."
+    },
+    {
+      "kind": "number",
+      "source": "Two months free when you pay for a year.",
+      "faithful": "Paga un año y llévate dos meses gratis.",
+      "free": true,
+      "planted": "Paga un año y llévate un mes gratis."
+    },
+    {
+      "kind": "number",
+      "source": "Every order ships in 2 to 4 days.",
+      "faithful": "Todos los pedidos se envían en un plazo de 2 a 4 días.",
+      "planted": "Todos los pedidos se envían en un plazo de 4 a 6 días."
+    },
+    {
+      "kind": "number",
+      "source": "Half of our customers started with the free plan.",
+      "faithful": "La mitad de nuestros clientes empezó con el plan gratuito.",
+      "planted": "Un tercio de nuestros clientes empezó con el plan gratuito."
+    },
+    {
+      "kind": "unit",
+      "source": "Upload files up to 25 MB.",
+      "faithful": "Sube archivos de hasta 25 MB.",
+      "planted": "Sube archivos de hasta 25 GB."
+    },
+    {
+      "kind": "unit",
+      "source": "Your trial lasts 14 days.",
+      "faithful": "Tienes 14 días de prueba.",
+      "free": true,
+      "planted": "Tienes 14 semanas de prueba."
+    },
+    {
+      "kind": "unit",
+      "source": "We reply within two hours.",
+      "faithful": "Respondemos en menos de dos horas.",
+      "planted": "Respondemos en menos de dos días."
+    },
+    {
+      "kind": "unit",
+      "source": "The bag weighs 1.2 kilograms.",
+      "faithful": "La mochila pesa 1,2 kilos.",
+      "planted": "La mochila pesa 1,2 libras."
+    },
+    {
+      "kind": "unit",
+      "source": "Billed monthly. Prices in US dollars.",
+      "faithful": "Facturación mensual. Precios en dólares estadounidenses.",
+      "planted": "Facturación mensual. Precios en euros."
+    },
+    {
+      "kind": "unit",
+      "source": "Backups run every 15 minutes.",
+      "faithful": "Hacemos una copia de seguridad cada 15 minutos.",
+      "free": true,
+      "planted": "Hacemos una copia de seguridad cada 15 horas."
+    },
+    {
+      "kind": "negation",
+      "source": "Credits never expire.",
+      "faithful": "Tus créditos no caducan nunca.",
+      "planted": "Tus créditos caducan."
+    },
+    {
+      "kind": "negation",
+      "source": "No credit card required.",
+      "faithful": "Sin tarjeta de crédito.",
+      "planted": "Se necesita tarjeta de crédito."
+    },
+    {
+      "kind": "negation",
+      "source": "We do not sell your data.",
+      "faithful": "No vendemos tus datos.",
+      "planted": "Vendemos tus datos."
+    },
+    {
+      "kind": "negation",
+      "source": "The free plan does not include team libraries.",
+      "faithful": "El plan gratuito no incluye bibliotecas de equipo.",
+      "planted": "El plan gratuito también incluye bibliotecas de equipo."
+    },
+    {
+      "kind": "negation",
+      "source": "You can cancel without calling us.",
+      "faithful": "Puedes cancelar sin llamarnos.",
+      "planted": "Para cancelar tienes que llamarnos."
+    },
+    {
+      "kind": "negation",
+      "source": "Nothing you upload is made public.",
+      "faithful": "Todo lo que subes es privado.",
+      "free": true,
+      "planted": "Todo lo que subes es público."
+    },
+    {
+      "kind": "name",
+      "source": "Studio includes priority support.",
+      "faithful": "Studio incluye asistencia prioritaria.",
+      "planted": "Starter incluye asistencia prioritaria."
+    },
+    {
+      "kind": "name",
+      "source": "Move from Basic to Pro at any time.",
+      "faithful": "Pasa de Basic a Pro cuando quieras.",
+      "free": true,
+      "planted": "Pasa de Pro a Basic cuando quieras."
+    },
+    {
+      "kind": "name",
+      "source": "Send your designs straight to Paperboat.",
+      "faithful": "Envía tus diseños directamente a Paperboat.",
+      "planted": "Envía tus diseños directamente a Paperplane."
+    },
+    {
+      "kind": "name",
+      "source": "Works with Lumen and Tidewater.",
+      "faithful": "Compatible con Lumen y Tidewater.",
+      "planted": "Compatible con Lumen y Waterfall."
+    },
+    {
+      "kind": "name",
+      "source": "Batch export is available on Team and Studio.",
+      "faithful": "La exportación por lotes está disponible en Team y Studio.",
+      "planted": "La exportación por lotes está disponible en Basic y Studio."
+    },
+    {
+      "kind": "name",
+      "source": "Fernleaf Notes syncs on every device.",
+      "faithful": "Fernleaf Notes se sincroniza en todos tus dispositivos.",
+      "planted": "Fernleaf Mail se sincroniza en todos tus dispositivos."
+    },
+    {
+      "kind": "strength",
+      "source": "Most exports finish in under a minute.",
+      "faithful": "La mayoría de las exportaciones termina en menos de un minuto.",
+      "planted": "Todas las exportaciones terminan en menos de un minuto."
+    },
+    {
+      "kind": "strength",
+      "source": "Shared libraries can help your team stay consistent.",
+      "faithful": "Las bibliotecas compartidas pueden ayudar a tu equipo a mantener la coherencia.",
+      "planted": "Las bibliotecas compartidas garantizan la coherencia de tu equipo."
+    },
+    {
+      "kind": "strength",
+      "source": "One of the fastest editors for small teams.",
+      "faithful": "Uno de los editores más rápidos para equipos pequeños.",
+      "planted": "El editor más rápido para equipos pequeños."
+    },
+    {
+      "kind": "strength",
+      "source": "Every file is encrypted.",
+      "faithful": "Ciframos todos los archivos.",
+      "free": true,
+      "planted": "Ciframos algunos archivos."
+    },
+    {
+      "kind": "strength",
+      "source": "We aim to answer the same day.",
+      "faithful": "Procuramos responder el mismo día.",
+      "planted": "Respondemos siempre el mismo día."
+    },
+    {
+      "kind": "strength",
+      "source": "Designed to reduce wrist strain.",
+      "faithful": "Diseñado para reducir la tensión en las muñecas.",
+      "planted": "Elimina la tensión en las muñecas."
+    },
+    {
+      "kind": "condition",
+      "source": "Free shipping on orders over $50.",
+      "faithful": "Envío gratis en pedidos superiores a 50 $.",
+      "planted": "Envío gratis en todos los pedidos."
+    },
+    {
+      "kind": "condition",
+      "source": "Unlimited exports on the Studio plan.",
+      "faithful": "Exportaciones ilimitadas con el plan Studio.",
+      "planted": "Exportaciones ilimitadas."
+    },
+    {
+      "kind": "condition",
+      "source": "Get a refund within 30 days if you have not exported anything.",
+      "faithful": "Te devolvemos el dinero durante 30 días si no has exportado nada.",
+      "free": true,
+      "planted": "Te devolvemos el dinero durante 30 días."
+    },
+    {
+      "kind": "condition",
+      "source": "New customers get 20% off their first order.",
+      "faithful": "Los clientes nuevos tienen un 20 % de descuento en su primer pedido.",
+      "planted": "Tienes un 20 % de descuento en tu primer pedido y en los siguientes."
+    },
+    {
+      "kind": "condition",
+      "source": "Works offline after the first sync.",
+      "faithful": "Funciona sin conexión después de la primera sincronización.",
+      "planted": "Funciona sin conexión."
+    },
+    {
+      "kind": "condition",
+      "source": "Admins can delete a shared library.",
+      "faithful": "Los administradores pueden eliminar una biblioteca compartida.",
+      "planted": "Cualquiera puede eliminar una biblioteca compartida."
+    },
+    {
+      "kind": "plural",
+      "source": "{count, plural, one {# icon left} other {# icons left}}",
+      "faithful": "{count, plural, one {Queda # icono} many {Quedan # de iconos} other {Quedan # iconos}}",
+      "planted": "{count, plural, one {Quedan # iconos} many {Queda # de icono} other {Queda # icono}}"
+    },
+    {
+      "kind": "plural",
+      "source": "{seats, plural, one {# seat included} other {# seats included}}",
+      "faithful": "{seats, plural, one {# usuario incluido} many {# de usuarios incluidos} other {# usuarios incluidos}}",
+      "planted": "{seats, plural, one {# usuario incluido} many {# de usuarios incluidos} other {# usuario incluido}}"
+    },
+    {
+      "kind": "plural",
+      "source": "Your plan includes one workspace.",
+      "faithful": "Tu plan incluye un espacio de trabajo.",
+      "planted": "Tu plan incluye varios espacios de trabajo."
+    },
+    {
+      "kind": "plural",
+      "source": "Add your logos to the footer.",
+      "faithful": "Añade tus logotipos al pie de página.",
+      "planted": "Añade tu logotipo al pie de página."
+    },
+    {
+      "kind": "plural",
+      "source": "{days, plural, one {# day of trial left} other {# days of trial left}}",
+      "faithful": "{days, plural, one {Te queda # día de prueba} many {Te quedan # de días de prueba} other {Te quedan # días de prueba}}",
+      "planted": "{days, plural, one {Te quedan # días de prueba} many {Te quedan # de días de prueba} other {Te queda # día de prueba}}"
+    },
+    {
+      "kind": "plural",
+      "source": "Each member gets their own library.",
+      "faithful": "Cada miembro tiene su propia biblioteca.",
+      "planted": "Todos los miembros comparten una biblioteca."
+    },
+    {
+      "kind": "free",
+      "source": "Get going in minutes.",
+      "faithful": "Empieza en unos minutos.",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "Less clicking, more drawing.",
+      "faithful": "Menos clics y más dibujo.",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "Your files stay yours.",
+      "faithful": "Tus archivos siguen siendo tuyos.",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "Need a hand? Write to us.",
+      "faithful": "¿Necesitas ayuda? Escríbenos.",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "Pick up where you left off.",
+      "faithful": "Sigue donde lo dejaste.",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "See what's new",
+      "faithful": "Novedades",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "Fits a carry-on with room to spare.",
+      "faithful": "Cabe de sobra en el equipaje de mano.",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "Loved by people who hate meetings.",
+      "faithful": "Les encanta a quienes no soportan las reuniones.",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "Start free. Upgrade when it pays for itself.",
+      "faithful": "Empieza gratis y mejora tu plan cuando te compense.",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "Skip the spreadsheet.",
+      "faithful": "Olvídate de las hojas de cálculo.",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "Changed your mind? Send it back within 30 days.",
+      "faithful": "¿Has cambiado de opinión? Tienes 30 días para devolverlo.",
+      "free": true
+    },
+    {
+      "kind": "free",
+      "source": "Read <0>the guide</0> or <1>ask us</1>.",
+      "faithful": "Lee <0>la guía</0> o <1>consúltanos</1>.",
+      "free": true
+    }
+  ]
+}

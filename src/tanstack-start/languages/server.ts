@@ -34,7 +34,8 @@ async function readPage(
     );
     // Suspended content renders while the body streams.
     const body = await response.text();
-    if (!response.ok) throw new Error(`${path} answered ${response.status} in English: ${body}`);
+    if (!response.ok)
+      throw new Error(`${path} answered ${response.status} in English: ${body.slice(0, 500)}`);
     return body;
   });
   if (html !== "" && messages().length === 0)

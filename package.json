@@ -155,6 +155,7 @@
     "magic-string": "^1.4.5",
     "oxfmt": "0.72.0",
     "oxlint": "^1.83.0",
+    "puppeteer-core": "^25.9.0",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "schema-dts": "^2.0.0",

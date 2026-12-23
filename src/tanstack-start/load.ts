@@ -58,6 +58,8 @@ const resolveApp = async (
     ["js", "mjs", "ts", "cjs", "mts", "cts"]
       .map((extension) => resolve(options.root, `vite.config.${extension}`))
       .find(existsSync);
+  // Vite defaults NODE_ENV from the command when it loads a config file itself.
+  process.env["NODE_ENV"] ||= command === "build" ? "production" : "development";
   const loaded =
     configFile === undefined
       ? null

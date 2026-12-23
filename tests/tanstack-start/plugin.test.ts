@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { createBuilder, createServer, type RunnableDevEnvironment } from "vite";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { renderRobots } from "../../src/core/projections";
 import { pageHeads } from "../../src/core/page-heads";
@@ -178,6 +178,39 @@ ${readFileSync(route, "utf8")}`,
       );
     },
   );
+
+  it("defaults NODE_ENV as Vite does for the command, for the config file and the routes", async () => {
+    vi.stubEnv("NODE_ENV", undefined);
+    try {
+      await withFixtureCopy(
+        (root) => {
+          const config = join(root, "vite.config.ts");
+          writeFileSync(
+            config,
+            readFileSync(config, "utf8").replace(
+              'indexable: command === "build"',
+              'indexable: process.env.NODE_ENV === "production"',
+            ),
+          );
+          const collections = join(root, "src/collections.ts");
+          writeFileSync(
+            collections,
+            `${readFileSync(collections, "utf8")}\nif (import.meta.env.PROD !== (process.env.NODE_ENV === "production")) throw new Error("PROD disagrees with NODE_ENV");\n`,
+          );
+        },
+        async (root) => {
+          for (const command of ["build", "serve"] as const) {
+            vi.stubEnv("NODE_ENV", undefined);
+            // oxlint-disable-next-line no-await-in-loop -- Both loads read one process.env.
+            const { site } = await tanstackStartGraph({ root, command })();
+            expect(site.indexable).toBe(command === "build");
+          }
+        },
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   // `test:artifact` covers `@cloudflare/vite-plugin` itself, whose config file only loads on Node.
   it("leaves a finished build alone when a plugin clears the output of a new one", async () => {

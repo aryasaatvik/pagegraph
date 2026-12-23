@@ -14,6 +14,9 @@ Your `vite.config.ts` still receives `command: "build"`, but plugin hooks now se
 plugin computes a value your routes read from the command, such as a `define`, set that value in
 the config file instead.
 
+When `NODE_ENV` is unset, these commands now default it to `production`, as `vite build` does,
+instead of `development`.
+
 ### Breaking change — the home page URL always ends in a slash
 
 `sitemap.xml` and the Organization and WebSite JSON-LD now write the home page as

@@ -77,7 +77,7 @@ declare module "pagegraph" {
 
 **Structural** violations are internally broken declarations. They fail `pagegraph check` with exit 1. Examples are dead or duplicate edges, path collisions, a redirect in the sitemap, a sitemap and noindex contradiction, a `related` target with no `link` card, an instance without a title, a date that is not ISO 8601, an unmet contextual-link coverage rule, and a published URL the rendered `robots.txt` disallows.
 
-**Editorial** violations are quality smells. They are reported without failing. Examples are duplicate titles and descriptions, descriptions outside the 50 to 160 character range, and pages older than the freshness policy.
+**Editorial** violations are quality smells. They are reported without failing. Examples are duplicate titles and descriptions, titles outside the 10 to 70 character range, descriptions outside the 50 to 160 character range, and pages older than the freshness policy.
 
 The [check rules reference](/docs/reference/check-rules) lists each rule.
 

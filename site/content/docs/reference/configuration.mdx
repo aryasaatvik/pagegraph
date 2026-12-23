@@ -50,7 +50,7 @@ Imported from `pagegraph/react`. `createSeo` binds site identity once so route f
 | `origin`        | Canonical origin, no trailing slash                                                                       |
 | `site`          | Site identity: `name`, `logo`, `publisherLogo`, `defaultImage`, `defaultAuthor`                           |
 | `organization`  | Organization data for JSON-LD: `legalName`, `description`, `sameAs`, `contactPoint`                       |
-| `website`       | Website data for JSON-LD, such as `searchPath`                                                            |
+| `website`       | Optional. `searchPath` adds a SearchAction to the WebSite JSON-LD; omit it without a search page          |
 | `jsonLd`        | Optional JSON-LD configuration                                                                            |
 | `ogImage`       | Resolver shared with `pagegraph({ ogImage })` so rendered tags and graph heads agree                      |
 | `transformHead` | Last-mile override for every head `seoHead` renders. Runs after the canonical, title template and JSON-LD |

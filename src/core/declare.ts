@@ -32,9 +32,20 @@ export type PublicPath = Register extends { paths: infer P extends string } ? P 
 /** The consumer's page taxonomy. A label: nothing in the core branches on it. */
 export type SeoKind = Register extends { kinds: infer K extends string } ? K : string;
 
+/** The `<changefreq>` values the sitemap protocol defines. */
+export const CHANGE_FREQUENCIES = [
+  "always",
+  "hourly",
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
+  "never",
+] as const;
+
 export interface SitemapPolicy {
   priority: number;
-  changeFrequency: "weekly" | "monthly";
+  changeFrequency: (typeof CHANGE_FREQUENCIES)[number];
 }
 
 /** A question and answer the page shows and marks up as FAQPage. */

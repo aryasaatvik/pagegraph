@@ -7,7 +7,7 @@ import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { root, runSuccessfully, testedVersions } from "./consumer";
+import { root, run, runSuccessfully, testedVersions } from "./consumer";
 import { checkBrowser } from "./languages-browser";
 
 const example = path.join(root, "examples/languages");
@@ -102,6 +102,62 @@ const setDraft = async (directory: string): Promise<void> => {
   await writeFile(file, draft);
 };
 
+/** Change one Spanish message in the built app. */
+const editMessage = async (
+  directory: string,
+  source: string,
+  fields: { readonly translation?: string; readonly reviewed?: string },
+): Promise<void> => {
+  const file = path.join(directory, "pagegraph/locales/es.json");
+  const locale = JSON.parse(await readFile(file, "utf8")) as {
+    messages: Record<string, { source: string }>;
+  };
+  const message = Object.values(locale.messages).find((entry) => entry.source === source);
+  if (message === undefined) throw new Error(`The example has no message "${source}"`);
+  Object.assign(message, fields);
+  await writeFile(file, JSON.stringify(locale));
+};
+
+/** One message for each reason a live language may not be published. The first three show English. */
+const breakTranslations = async (directory: string): Promise<ReadonlyArray<string>> => {
+  const page = path.join(directory, "src/routes/pricing.tsx");
+  const code = await readFile(page, "utf8");
+  const changed = code
+    .replace("Cancel at any time.", "Cancel any time.")
+    .replace("Loading a review…", "One moment…");
+  await writeFile(page, changed);
+  await editMessage(directory, "Monthly", { translation: "Cada mes" });
+  await editMessage(directory, "Yearly", { reviewed: "" });
+  await editMessage(directory, "Team library", { translation: "{equipo}" });
+  return [
+    '"Cancel any time." (/pricing): English changed since this was translated; it was "Cancel at any time."',
+    '"One moment…" (/pricing): no translation',
+    '"Team library" (/pricing): invalid translation: expected placeholders none, found {equipo}',
+    '"Monthly" (/pricing): translation changed since it was reviewed',
+    '"Yearly" (/pricing): translation not reviewed',
+  ];
+};
+
+/** A live language fails the build on every gap; a draft builds and says so. */
+const checkGates = async (directory: string): Promise<void> => {
+  const problems = await breakTranslations(directory);
+  const build = [path.join(directory, "node_modules/.bin/vite"), "build"];
+  const production = { env: { ...process.env, NODE_ENV: "production" } };
+  const live = await run(build, directory, production);
+  const missing = problems.filter((problem) => !live.stderr.includes(problem));
+  if (live.exitCode === 0 || missing.length > 0)
+    throw new Error(
+      `A live build must fail and name every gap; it exited ${live.exitCode} without:\n${missing.join("\n")}\n${live.stderr}`,
+    );
+  await setDraft(directory);
+  const draft = await run(build, directory, production);
+  const unsaid = problems.slice(0, 3).filter((problem) => !draft.stderr.includes(problem));
+  if (draft.exitCode !== 0 || unsaid.length > 0)
+    throw new Error(
+      `A draft must build and warn about copy in English; it exited ${draft.exitCode} without:\n${unsaid.join("\n")}\n${draft.stderr}`,
+    );
+};
+
 /**
  * Prove the packed package in the example: the language file is current, an English visitor pays
  * for little, and Chrome hydrates and navigates both languages: live in production, a draft in dev.
@@ -109,6 +165,7 @@ const setDraft = async (directory: string): Promise<void> => {
 export const checkLanguages = async (tarball: string, directory: string): Promise<void> => {
   const on = path.join(directory, "on");
   const off = path.join(directory, "off");
+  const gates = path.join(directory, "gates");
   await mkdir(directory, { recursive: true });
   await installExample(tarball, on);
   await cp(on, off, { recursive: true, verbatimSymlinks: true });
@@ -141,6 +198,9 @@ export const checkLanguages = async (tarball: string, directory: string): Promis
     if (added > ENGLISH_BUDGET_BYTES)
       throw new Error(`Languages add ${added} bytes to an English page`);
   }
+
+  await cp(on, gates, { recursive: true, verbatimSymlinks: true });
+  await checkGates(gates);
 
   await checkBrowser(on, "preview", "live");
   await setDraft(on);

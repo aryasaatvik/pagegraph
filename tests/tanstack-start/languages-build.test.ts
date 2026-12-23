@@ -82,13 +82,21 @@ export const Route = createFileRoute("/tours")({
 });
 `;
 
-const fill = async (language: string, texts: Record<string, string>): Promise<void> => {
+const fill = async (
+  language: string,
+  texts: Record<string, string>,
+  isReviewed = true,
+): Promise<void> => {
   const file = join(root, `pagegraph/locales/${language}.json`);
   const locale = decodeLocale(await readFile(file, "utf8"));
   const messages = Object.fromEntries(
     Object.entries(locale.messages).map(([id, message]) => [
       id,
-      { ...message, translation: texts[message.source] ?? "" },
+      {
+        ...message,
+        translation: texts[message.source] ?? "",
+        reviewed: isReviewed ? (texts[message.source] ?? "") : "",
+      },
     ]),
   );
   await writeFile(file, encodeLocale({ ...locale, messages }));

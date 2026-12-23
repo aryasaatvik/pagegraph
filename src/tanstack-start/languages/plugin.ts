@@ -239,19 +239,24 @@ export function languagesPlugin({ languages, graph, graphEnvironment }: Language
         if (reasons.length > 0)
           unpublishable.push(
             [
-              `"${language}" is live, but its pages are not ready. Fix them in ${file}, or set status: "draft":`,
+              `"${language}" is live, but its pages are not ready. Run pagegraph translate and pagegraph translate review, fix them in ${file}, or set status: "draft":`,
               ...reasons,
             ].join("\n"),
           );
         continue;
       }
       for (const problem of unreadable) problems.add(problem);
-      if (gaps.length > 0)
+      const english = gaps.filter(({ reason }) => reason !== "unreviewed");
+      if (english.length > 0)
         logger?.warn(
           [
-            `[pagegraph] ${language}: ${gaps.length} messages show English. Fix them in ${file}:`,
-            ...gaps.map(describeGap),
+            `[pagegraph] ${language}: ${english.length} message(s) show English. Run pagegraph translate, or fix them in ${file}:`,
+            ...english.map(describeGap),
           ].join("\n"),
+        );
+      if (gaps.length > english.length)
+        logger?.warn(
+          `[pagegraph] ${language}: ${gaps.length - english.length} translation(s) not reviewed. Run pagegraph translate review.`,
         );
       if (moved.length > 0)
         logger?.warn(

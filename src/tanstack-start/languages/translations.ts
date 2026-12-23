@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { applyTitleTemplate } from "../../core/declare";
 import type { SeoGraph, SeoNode } from "../../core/graph";
 import type { SeoLanguages, SeoTranslation } from "../../core/languages";
 import {
@@ -35,7 +36,7 @@ export async function readLocale(root: string, language: string): Promise<Locale
 
 /** The title and description a page declares, before its title template. */
 export const declaredText = ({ policy, instance, head }: SeoNode) => ({
-  title: policy.head?.title ?? instance?.title ?? head?.title,
+  title: policy.head?.title ?? instance?.title,
   description: head?.description,
 });
 
@@ -52,17 +53,16 @@ export async function graphLanguages(
       const node = graph.nodes.get(source);
       if (node === undefined) continue;
       const { title, description } = declaredText(node);
-      const translatedTitle = title === undefined ? undefined : translateText(locale, title);
       translations.push({
         path: joinLanguage(language, source),
         source,
         language,
         status: options.status,
-        // The template keeps its place around the translated title.
+        // As `seo.head` renders it: the template around the translated title.
         title:
-          title === undefined || translatedTitle === undefined
-            ? node.head?.title
-            : node.head?.title?.replace(title, () => translatedTitle),
+          title === undefined
+            ? undefined
+            : applyTitleTemplate(node.policy.titleTemplate, translateText(locale, title) ?? title),
         description:
           description === undefined
             ? undefined

@@ -44,7 +44,7 @@ export interface SeoNode {
   markdown?: "rendered" | "source" | undefined;
   /** Group label for llms.txt, inherited by collection instances. */
   llms?: string | undefined;
-  /** Route-declared policy, or synthesized (kind + inherited sitemap) for instances. */
+  /** Route-declared policy, or for instances its kind, sitemap and title template. */
   policy: RouteSeo;
   /**
    * The head the page ships: a static route's declared `head`, or an instance's
@@ -286,7 +286,7 @@ function walkRoutes(
 }
 
 /**
- * Add one collection's instance nodes, inheriting kind + sitemap policy from the
+ * Add one collection's instance nodes, inheriting kind, sitemap policy and title template from the
  * collection route's declaration, then append the edges it declares. A path already
  * owned by another node is a collision: the first owner keeps the path and the
  * conflict is reported (the `path-owner-collision` check turns it into a violation).
@@ -322,7 +322,7 @@ function addCollection(
       source: collection.source,
       markdown: collectionNode?.markdown,
       llms: collectionNode?.llms,
-      policy: { kind, sitemap },
+      policy: { kind, sitemap, ...(titleTemplate === undefined ? {} : { titleTemplate }) },
       head: {
         title: applyTitleTemplate(titleTemplate, instance.title),
         description: instance.description,

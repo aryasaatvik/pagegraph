@@ -71,6 +71,8 @@ export interface SeoNodeHead {
   readonly description?: string | undefined;
   /** Authored canonical override used for the image resolver, without changing graph path ownership. */
   readonly canonicalPath?: string | undefined;
+  /** The head's own robots value, which the page renders in place of `policy.robots`. */
+  readonly robots?: string | undefined;
   readonly image?: SeoImage | undefined;
   readonly faqs?: ReadonlyArray<{ readonly question: string; readonly answer: string }> | undefined;
 }
@@ -203,6 +205,7 @@ function declaredHead(seo: RouteSeo): SeoNodeHead | undefined {
     title: applyTitleTemplate(seo.titleTemplate, seo.head.title),
     description: seo.head.description,
     ...(seo.head.canonicalPath === undefined ? {} : { canonicalPath: seo.head.canonicalPath }),
+    ...(seo.head.robots === undefined ? {} : { robots: seo.head.robots }),
     image:
       seo.head.image ??
       (seo.head.article?.image === undefined ? undefined : { url: seo.head.article.image }),

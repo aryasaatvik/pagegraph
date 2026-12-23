@@ -300,6 +300,8 @@ describe("rendered markdown in a real Start Worker build", () => {
       });
     expect(JSON.parse(await readFile(join(root, ".pagegraph/heads.json"), "utf8"))).toEqual([
       { path: "/plain", title: "Plain page", description: "An ordinary HTML page." },
+      { path: "/reference", title: "API reference", description: "Every endpoint." },
+      { path: "/terms", title: "Terms of service", description: "What you agree to." },
     ]);
   });
 
@@ -354,6 +356,113 @@ describe("rendered markdown in a real Start Worker build", () => {
     }
   });
 
+  const ask = (path: string, accept: string, init: RequestInit = {}) =>
+    fetch(new URL(path, origin), {
+      ...init,
+      headers: { ...init.headers, accept },
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    });
+  const browser = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,*/*;q=0.8";
+  const agent = "text/markdown, text/html, */*";
+
+  it.each([
+    ["a prerendered page with a captured twin", "/guides/email", "/guides/email.md"],
+    ["the home page", "/", "/index.md"],
+    ["a page and Markdown source rendered per request", "/reference", "/reference.md"],
+    ["a prerendered page and Markdown source", "/terms", "/terms.md"],
+    [
+      "a page rendered per request with a captured twin",
+      "/guides/caf%C3%A9",
+      "/guides/caf%C3%A9.md",
+    ],
+  ])("negotiates %s at its own URL", async (_name, path, twin) => {
+    const html = await ask(path, browser);
+    expect(html.status).toBe(200);
+    expect(html.headers.get("content-type")).toContain("text/html");
+    expect(html.headers.get("vary")).toMatch(/\bAccept\b/);
+    expect(html.headers.get("link")).toContain(`<${twin}>; rel="alternate"; type="text/markdown"`);
+    expect(await html.text()).toMatch(/^<!DOCTYPE html>/);
+
+    const markdown = await ask(path, agent);
+    expect(markdown.status).toBe(200);
+    expect(markdown.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(markdown.headers.get("vary")).toMatch(/\bAccept\b/);
+    expect(markdown.headers.get("content-location")).toBe(twin);
+    expect(markdown.headers.get("cache-control")).toBe("private, no-cache");
+    expect(await markdown.text()).toBe(await (await ask(twin, "*/*")).text());
+
+    const neither = await ask(path, "application/json");
+    expect(neither.status).toBe(406);
+    expect(neither.headers.get("vary")).toMatch(/\bAccept\b/);
+
+    for (const [accept, status] of [
+      [browser, 200],
+      [agent, 200],
+      ["application/json", 406],
+    ] as const) {
+      const head = await ask(path, accept, { method: "HEAD" });
+      const full = await ask(path, accept);
+      expect(head.status).toBe(status);
+      for (const name of ["content-type", "vary", "link", "cache-control", "content-location"])
+        expect(head.headers.get(name), name).toBe(full.headers.get(name));
+      expect(await head.text()).toBe("");
+    }
+  });
+
+  it("keeps the app's own Vary and caching on the HTML of a page rendered per request", async () => {
+    const html = await ask("/reference", browser);
+    expect(html.headers.get("vary")).toBe("Cookie, Accept");
+    expect(html.headers.get("cache-control")).toBe("public, s-maxage=60");
+  });
+
+  it("revalidates each format against its own static file", async () => {
+    const tag = async (accept: string) =>
+      (await ask("/guides/email", accept)).headers.get("etag") ?? "";
+    const [html, markdown] = [await tag(browser), await tag(agent)];
+    expect(html).not.toBe(markdown);
+    const revalidate = async (accept: string, etag: string) =>
+      (await ask("/guides/email", accept, { headers: { "if-none-match": etag } })).status;
+    expect(await revalidate(browser, html)).toBe(304);
+    expect(await revalidate(agent, markdown)).toBe(304);
+    expect(await revalidate(browser, markdown)).toBe(200);
+    expect(await revalidate(agent, html)).toBe(200);
+  });
+
+  it("keeps a noindex page out of search in Markdown, and advertises twins in the head", async () => {
+    expect((await ask("/terms", agent)).headers.get("x-robots-tag")).toBe("noindex");
+    expect((await ask("/reference", agent)).headers.get("x-robots-tag")).toBeNull();
+    expect(await (await ask("/reference", browser)).text()).toContain(
+      '<link rel="alternate" type="text/markdown" href="/reference.md"/>',
+    );
+  });
+
+  it("leaves redirects, missing pages, API routes and pages without a twin to the app", async () => {
+    for (const accept of [browser, agent, "text/markdown"]) {
+      const moved = await ask("/old-reference", accept);
+      expect(moved.status).toBe(301);
+      expect(moved.headers.get("location")).toBe("/reference");
+      expect((await ask("/nowhere", accept)).status).toBe(404);
+      expect(await (await ask("/api/status", accept)).json()).toEqual({ ok: true });
+    }
+    expect(await (await ask("/live", agent)).text()).toMatch(/^<!DOCTYPE html>/);
+    const refused = await ask("/live", "text/markdown");
+    expect(refused.status).toBe(406);
+    expect(refused.headers.get("vary")).toMatch(/\bAccept\b/);
+  });
+
+  it("prerenders llms-full.txt from captured twins and Markdown sources", async () => {
+    const full = await readFile(join(root, "dist/client/llms-full.txt"), "utf8");
+    const twins = await Promise.all(
+      ["guides/café", "guides/email", "guides/hello world", "guides/replies", "index"].map((name) =>
+        readFile(join(root, `dist/client/${name}.md`), "utf8"),
+      ),
+    );
+    expect(full).toBe(
+      `${[...twins, "# API reference\n\nEvery endpoint."].map((twin) => twin.trim()).join("\n\n---\n\n")}\n`,
+    );
+  });
+
   it("serves encoded Unicode and space paths from decoded files in Vite and Cloudflare", async () => {
     const staticServer = await startFixture("static");
     try {
@@ -379,6 +488,30 @@ describe("rendered markdown in a real Start Worker build", () => {
       await stopFixture(staticServer.process);
     }
   });
+
+  it("negotiates and serves llms-full.txt from live captures in dev", async () => {
+    const dev = await startFixture("dev");
+    try {
+      const askDev = (path: string, accept: string) =>
+        fetch(new URL(path, dev.origin), {
+          headers: { accept },
+          signal: AbortSignal.timeout(15_000),
+        });
+      for (const path of ["guides/email", "reference"]) {
+        const html = await askDev(path, browser);
+        expect(html.headers.get("content-type")).toContain("text/html");
+        expect(html.headers.get("vary")).toMatch(/\bAccept\b/);
+        const markdown = await askDev(path, agent);
+        expect(markdown.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+        expect(markdown.headers.get("vary")).toMatch(/\bAccept\b/);
+      }
+      expect(await (await askDev("llms-full.txt", "*/*")).text()).toBe(
+        await readFile(join(root, "dist/client/llms-full.txt"), "utf8"),
+      );
+    } finally {
+      await stopFixture(dev.process);
+    }
+  }, 30_000);
 
   it("serves isolated live captures in dev, strips credentials, and reports render failures", async () => {
     await cp(join(root, "negative/broken.tsx"), join(root, "src/routes/broken.tsx"));

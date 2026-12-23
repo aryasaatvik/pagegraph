@@ -409,30 +409,48 @@ experimental: {
 },
 ```
 
-Call the capture adapter before your normal Start handler, forwarding the same request options:
+Wrap your Start handler with `withMarkdown` in your server entry.
 
 ```ts
+// src/server.ts
 import handler from "@tanstack/react-start/server-entry";
-import { markdownRequest } from "pagegraph/tanstack-start/markdown";
+import { env } from "cloudflare:workers";
+import { withMarkdown } from "pagegraph/tanstack-start/markdown";
 
-export default {
-  async fetch(request: Request) {
-    return (await markdownRequest(request)) ?? handler.fetch(request);
-  },
-};
+export default withMarkdown(handler, { assets: env.ASSETS });
 ```
 
+Pass Start request options to the wrapped handler with `server.fetch(request, { context })`.
+
 Only dev and the prerender Worker capture documents. `GET` and `HEAD` on
-`/__pagegraph/markdown.json` capture all rendered pages; `/pricing.md` and
-`/pricing.document.json` capture one page in dev. Ordinary requests return `null`. In production,
-private capture paths return 404 and Markdown twins fall through to your static asset server.
-`markdownPagePaths()` exposes the concrete rendered page paths.
+`/__pagegraph/markdown.json` capture all rendered pages. `/pricing.md` and `/pricing.document.json`
+capture one page in dev. In production, private capture paths return 404. `markdownPagePaths()`
+exposes the concrete rendered page paths.
 
 After prerender, the plugin writes `dist/client/pricing.md` (`/` becomes `index.md`),
 `.pagegraph/documents/pricing.json`, and `.pagegraph/heads.json`, and removes the emitted private
 capture response. Stale valid documents at their derived paths are pruned; unrelated files are
 preserved. Ignore the private generated documents and heads in Git. Claims replay is reserved for
 a separate integration.
+
+An agent can request the Markdown twin at `/pricing` by sending `Accept: text/markdown`.
+
+On Cloudflare, list pages with twins in `assets.run_worker_first`. Otherwise, Cloudflare serves
+the prerendered HTML before your Worker can check `Accept`. Files outside these paths still
+skip the Worker.
+
+```ts
+assets: {
+  binding: "ASSETS",
+  html_handling: "drop-trailing-slash",
+  run_worker_first: ["/", "/pricing", "/guides/*"],
+},
+```
+
+On other hosts, set `assets` to a `{ fetch(request) }` object that serves the client build and returns 404 for missing files.
+
+Both formats send `Vary: Accept`. See [Publish Markdown
+twins](https://pagegraph.arya.sh/docs/guides/markdown-twins) for what each request returns.
 
 Serve graph-derived llms.txt without rendering pages:
 
@@ -449,6 +467,24 @@ export const Route = createFileRoute("/llms.txt")({
 and explicitly grouped pages, using graph titles and descriptions and `markdown.origin`. A build that
 is not indexable links to the host that asked instead, or root-relative when called without one.
 
+Use `llmsFullTxt` to serve full page text in the order pages appear in `llms.txt`.
+It requires `withMarkdown` in your server entry.
+
+```ts
+import { createFileRoute } from "@tanstack/react-router";
+import { llmsFullTxt } from "pagegraph/tanstack-start/server";
+
+export const Route = createFileRoute("/llms-full.txt")({
+  server: { handlers: { GET: llmsFullTxt() } },
+});
+```
+
+Add `{ path: "/llms-full.txt" }` to Start's `pages` to build the file once. Otherwise, each
+request reads the twins again.
+
+By default, the file includes up to 5 MB of page text and links to the remaining pages.
+Set `maxBytes` to change the limit.
+
 ## What runs where
 
 Every entry belongs to one place. Runtime entries use portable graph and document code with
@@ -459,8 +495,8 @@ load your app through Vite, parse routes natively, or drive Node I/O.
 | ------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `pagegraph`                                 | runtime (Worker, SSR, browser)                  | `buildSeoGraph`, `contentCollection`, `renderSitemap`, `renderRobots`, `pageHeads`, `graphToJson`/`graphFromJson`, checks, `inspectHtml`, document types, facts, markdown and locks | —                                                                       |
 | `pagegraph/react`                           | runtime                                         | `createSeo` → `seo.head`, `seoHead`, `Breadcrumbs`, JSON-LD generators, authored page primitives                                                                                    | `react`, `@tanstack/react-router`                                       |
-| `pagegraph/tanstack-start/server`           | runtime (Start server routes)                   | `robotsTxt`, `sitemapXml`, `llmsTxt`, `llmsSection`, `seoGraph`, `seoSite`                                                                                                          | the `pagegraph()` plugin                                                |
-| `pagegraph/tanstack-start/markdown`         | runtime (Start server)                          | `markdownRequest`, `markdownPagePaths`                                                                                                                                              | `react`, `react-dom`, `@tanstack/react-start`, `@tanstack/react-router` |
+| `pagegraph/tanstack-start/server`           | runtime (Start server routes)                   | `robotsTxt`, `sitemapXml`, `llmsTxt`, `llmsFullTxt`, `llmsSection`, `seoGraph`, `seoSite`                                                                                           | the `pagegraph()` plugin                                                |
+| `pagegraph/tanstack-start/markdown`         | runtime (Start server)                          | `withMarkdown`, `markdownPagePaths`                                                                                                                                                 | `react`, `react-dom`, `@tanstack/react-start`, `@tanstack/react-router` |
 | `pagegraph/tanstack-start/react`            | runtime                                         | capture-aware `Link`                                                                                                                                                                | `react`, `@tanstack/react-router`                                       |
 | `pagegraph/tanstack-start/prerender-worker` | non-deployed prerender Worker                   | compiled Start server                                                                                                                                                               | the `pagegraph()` plugin                                                |
 | `pagegraph/tanstack-start`                  | build (`vite.config.ts`, `pagegraph.config.ts`) | `pagegraph()` Vite plugin, `tanstackStartGraph`, `evaluateAppGraph`                                                                                                                 | `vite`                                                                  |

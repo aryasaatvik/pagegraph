@@ -305,3 +305,41 @@ describe("social images", () => {
     );
   });
 });
+
+describe("the Markdown twin link", () => {
+  const seo = createSeo({
+    origin: "https://example.com",
+    site: {
+      name: "Example",
+      logo: "/logo.png",
+      publisherLogo: "/logo.png",
+      defaultImage: "/og.png",
+      defaultAuthor: { name: "Example Team" },
+    },
+    organization: { description: "Example.", sameAs: [] },
+  });
+  const linksOf = (...matches: ReadonlyArray<readonly [pathname: string, markdown?: "source"]>) => {
+    const chain = matches.map(([pathname, markdown], index) => ({
+      ...routeMatch(pathname),
+      id: String(index),
+      staticData: markdown === undefined ? {} : { markdown },
+    }));
+    const match = chain.at(-1);
+    if (match === undefined) throw new Error("A head needs a match");
+    return seo.seoHead({ match, matches: chain }, { title: "Page", description: "A page." }).links;
+  };
+  const twin = (href: string) => ({ rel: "alternate", type: "text/markdown", href });
+
+  it("advertises the twin of a page that declares one", () => {
+    expect(linksOf(["/"], ["/pricing/", "source"])).toEqual([
+      { rel: "canonical", href: "https://example.com/pricing" },
+      twin("/pricing.md"),
+    ]);
+    expect(linksOf(["/", "source"])).toContainEqual(twin("/index.md"));
+  });
+
+  it("follows the graph: a layout's declaration covers its index route and no other child", () => {
+    expect(linksOf(["/"], ["/docs", "source"], ["/docs/"])).toContainEqual(twin("/docs.md"));
+    expect(linksOf(["/"], ["/docs", "source"], ["/docs/setup"])).toHaveLength(1);
+  });
+});

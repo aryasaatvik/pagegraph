@@ -14,7 +14,9 @@ import type { SeoGraph } from "../core/graph";
 import { renderRobots, renderSitemap } from "../core/projections";
 import { graphFromJson } from "../core/wire";
 import type { SiteRuntime } from "./graph";
-import { llmsMarkdown } from "../markdown/llms";
+import { llmsGroups, llmsMarkdown, type LlmsPage } from "../markdown/llms";
+import { twinPath } from "../markdown/twin";
+import { twinReaders } from "./twins";
 
 let decoded: SeoGraph | undefined;
 
@@ -126,15 +128,9 @@ export const sitemapXml: CrawlerFile = (input?: RuntimeSite | HandlerContext) =>
   );
 };
 
-/**
- * Generated llms.txt groups, using graph metadata without rendering pages. Links use the
- * `markdown.origin` of an indexable deployment, the given or requested origin of any other, and
- * are root-relative when neither is known.
- */
-export function llmsSection(runtime?: RuntimeSite | HandlerContext): string {
-  if (markdown === null)
-    throw new Error("llmsSection requires pagegraph({ markdown: { origin } }) in vite.config.ts");
-  const pages = [...seoGraph().nodes.values()]
+/** The pages llms.txt and llms-full.txt list: rendered twins and explicitly grouped pages. */
+function llmsPages(): ReadonlyArray<LlmsPage> {
+  return [...seoGraph().nodes.values()]
     .filter(
       (node) =>
         !node.path.includes("$") && (node.markdown === "rendered" || node.llms !== undefined),
@@ -149,32 +145,99 @@ export function llmsSection(runtime?: RuntimeSite | HandlerContext): string {
         ...(node.llms === undefined ? {} : { llms: node.llms }),
       };
     });
+}
+
+/** The origin llms.txt links use; `undefined` keeps them root-relative. */
+const llmsOrigin = (runtime: RuntimeSite | HandlerContext | undefined): string | undefined => {
+  if (markdown === null)
+    throw new Error("llms.txt requires pagegraph({ markdown: { origin } }) in vite.config.ts");
   const { origin, indexable } = deployment(runtime);
-  return llmsMarkdown(pages, origin ?? (indexable ? markdown.origin : undefined));
+  return origin ?? (indexable ? markdown.origin : undefined);
+};
+
+/**
+ * Generated llms.txt groups, using graph metadata without rendering pages. Links use the
+ * `markdown.origin` of an indexable deployment, the given or requested origin of any other, and
+ * are root-relative when neither is known.
+ */
+export function llmsSection(runtime?: RuntimeSite | HandlerContext): string {
+  const origin = llmsOrigin(runtime);
+  return llmsMarkdown(llmsPages(), origin);
 }
 
 export interface LlmsTxtOptions extends RuntimeSite {
   readonly sections?: ReadonlyArray<string> | undefined;
 }
 
+const llmsResponse = (body: ReadonlyArray<string>): Response =>
+  new Response(`${body.filter(Boolean).join("\n\n")}\n`, {
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
+
+/** The runtime site an options object names, else the request a route handler was given. */
+const llmsRuntime = (
+  runtime: RuntimeSite,
+  context: HandlerContext | undefined,
+): RuntimeSite | HandlerContext | undefined =>
+  "origin" in runtime || "indexable" in runtime ? runtime : context;
+
 /** `GET /llms.txt`: graph-derived links to rendered and explicitly grouped Markdown pages. */
 export function llmsTxt({ sections = [], ...runtime }: LlmsTxtOptions = {}): (
   context?: HandlerContext,
 ) => Response {
-  const explicit = "origin" in runtime || "indexable" in runtime;
   return (context) =>
-    new Response(
-      [
-        llmsSection(explicit ? runtime : context).trimEnd(),
-        ...sections.map((section) => section.trim()),
-      ]
-        .filter(Boolean)
-        .join("\n\n") + "\n",
-      {
-        headers: {
-          "Content-Type": "text/plain; charset=utf-8",
-          "Cache-Control": "public, max-age=3600",
-        },
-      },
-    );
+    llmsResponse([
+      llmsSection(llmsRuntime(runtime, context)).trimEnd(),
+      ...sections.map((section) => section.trim()),
+    ]);
+}
+
+export interface LlmsFullTxtOptions extends LlmsTxtOptions {
+  /**
+   * Most bytes of page text to include, 5,000,000 by default. Pages past it are linked instead, so
+   * the file still names every page.
+   */
+  readonly maxBytes?: number | undefined;
+}
+
+/**
+ * `GET /llms-full.txt`: the Markdown twin of every page llms.txt lists, in the same order. It reads
+ * each twin through `withMarkdown`, one at a time, so prerender it on all but small sites.
+ */
+export function llmsFullTxt({
+  sections = [],
+  maxBytes = 5_000_000,
+  ...runtime
+}: LlmsFullTxtOptions = {}): (context: HandlerContext) => Promise<Response> {
+  return async (context) => {
+    const readTwin = twinReaders.get(context.request);
+    if (readTwin === undefined)
+      throw new Error(
+        "llmsFullTxt reads twins through the server entry: export withMarkdown(handler) from src/server.ts, and pass its request on to Start.",
+      );
+    const origin = llmsOrigin(llmsRuntime(runtime, context));
+    const pages = llmsGroups(llmsPages()).flatMap(([, entries]) => entries);
+    const twins: Array<string> = [];
+    let bytes = 0;
+    for (const { document } of pages) {
+      const response = await readTwin(document.path);
+      const text = await response.text();
+      if (!response.ok)
+        throw new Error(
+          `llms-full.txt: ${twinPath(document.path)} returned ${response.status}, so ${document.path} has no Markdown twin to include`,
+        );
+      bytes += new TextEncoder().encode(text).byteLength;
+      if (bytes > maxBytes) break;
+      twins.push(text.trim());
+    }
+    const rest = pages.slice(twins.length);
+    return llmsResponse([
+      twins.join("\n\n---\n\n"),
+      rest.length === 0 ? "" : `# More pages\n\n${llmsMarkdown(rest, origin).trimEnd()}`,
+      ...sections.map((section) => section.trim()),
+    ]);
+  };
 }

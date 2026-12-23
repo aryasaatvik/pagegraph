@@ -48,10 +48,13 @@ export interface SeoOrganization {
   address?: SeoPostalAddress | undefined;
 }
 
-/** The site-wide WebSite entity (sitelinks search box). */
+/** The site-wide WebSite entity. */
 export interface SeoWebsite {
-  /** Origin-relative search target carrying the `{search_term_string}` placeholder. */
-  searchPath: string;
+  /**
+   * Origin-relative search target carrying the `{search_term_string}` placeholder. Omit it on a
+   * site without a search page; the WebSite JSON-LD then declares no SearchAction.
+   */
+  searchPath?: string | undefined;
 }
 
 export interface SeoConfig {
@@ -59,7 +62,7 @@ export interface SeoConfig {
   origin: string;
   site: SeoSite;
   organization: SeoOrganization;
-  website: SeoWebsite;
+  website?: SeoWebsite | undefined;
   jsonLd?: SeoJsonLdConfig | undefined;
   /** Shared with pagegraph({ ogImage }) so rendered tags and graph heads agree. */
   ogImage?: OgImageResolver | undefined;

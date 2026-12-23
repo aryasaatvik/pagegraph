@@ -62,13 +62,6 @@
       "types": "./dist/tanstack-start/prerender-worker.d.ts",
       "import": "./dist/tanstack-start/prerender-worker.js"
     },
-    "./vite": {
-      "types": "./dist/vite.d.ts",
-      "workerd": "./dist/build-only/vite.js",
-      "worker": "./dist/build-only/vite.js",
-      "browser": "./dist/build-only/vite.js",
-      "import": "./dist/vite.js"
-    },
     "./config": {
       "types": "./dist/config.d.ts",
       "workerd": "./dist/build-only/config.js",
@@ -125,6 +118,9 @@
     "release:version": "bun run tegami version",
     "release:publish": "bun run tegami ci"
   },
+  "dependencies": {
+    "@tanstack/router-generator": "^1.167.21"
+  },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.62.5",
     "@earendil-works/pi-agent-core": "1.0.4",
@@ -139,7 +135,6 @@
     "@pi-ext/executor": "1.0.4",
     "@tanstack/react-router": "^1.170.26",
     "@tanstack/react-start": "^1.168.56",
-    "@tanstack/router-generator": "^1.167.21",
     "@types/bun": "1.4.4",
     "@types/node": "^24.0.0",
     "@types/react": "19.2.18",
@@ -160,25 +155,19 @@
     "vitest": "^5.0.0"
   },
   "peerDependencies": {
-    "@effect/ai-typesafe": "^4.1.2",
-    "@effect/platform-bun": "^4.1.2",
     "@tanstack/react-router": "^1.170.0",
     "@tanstack/react-start": "^1.168.56",
-    "@tanstack/router-generator": "^1.167.21",
-    "effect": "^4.1.2",
+    "effect": "^4.0.6",
     "lighthouse": ">=13.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "vite": "^8.0.0"
   },
   "peerDependenciesMeta": {
-    "@effect/ai-typesafe": {
+    "@tanstack/react-router": {
       "optional": true
     },
-    "@effect/platform-bun": {
-      "optional": true
-    },
-    "@tanstack/router-generator": {
+    "@tanstack/react-start": {
       "optional": true
     },
     "effect": {
@@ -190,13 +179,10 @@
     "react": {
       "optional": true
     },
-    "vite": {
-      "optional": true
-    },
-    "@tanstack/react-start": {
-      "optional": true
-    },
     "react-dom": {
+      "optional": true
+    },
+    "vite": {
       "optional": true
     }
   },

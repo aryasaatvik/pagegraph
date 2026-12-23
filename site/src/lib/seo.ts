@@ -16,7 +16,7 @@ export const seo = createSeo({
   },
   organization: {
     legalName: "PageGraph",
-    description: "Route-declared SEO for TanStack Start and TanStack Router.",
+    description: "Route-declared SEO for TanStack Start.",
     sameAs: ["https://github.com/aryasaatvik/pagegraph", "https://www.npmjs.com/package/pagegraph"],
   },
   // /docs filters its page list by ?q=, so the sitelinks search target is real.

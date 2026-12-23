@@ -25,8 +25,7 @@ export const runtimeEntries = [
 
 export const buildEntries = [
   { entry: "pagegraph/tanstack-start", does: "The pagegraph() Vite plugin and tanstackStartGraph" },
-  { entry: "pagegraph/vite", does: "The seoRouteConfig coverage gate for Router-only apps" },
-  { entry: "pagegraph/config", does: "defineSeoConfig, viteGraphLoader, loadPageHeads" },
+  { entry: "pagegraph/config", does: "defineSeoConfig and loadPageHeads" },
   { entry: "pagegraph/claims", does: "Claims inputs and committed claims checks" },
   { entry: "pagegraph/audit", does: "Audit services, scanners, rules, and report schemas" },
   { entry: "pagegraph/oxlint", does: "The no-bare-text and t-children lint rules" },

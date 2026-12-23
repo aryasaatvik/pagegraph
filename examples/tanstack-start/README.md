@@ -5,9 +5,6 @@ router layout or content source. Each route declares its SEO policy and head onc
 `staticData.seo`; the `pagegraph()` Vite plugin builds one graph from those declarations, and that
 graph feeds rendered head tags, `robots.txt`, `sitemap.xml`, the CLI, and CI.
 
-Install `@tanstack/router-generator` alongside `pagegraph`: `pagegraph/tanstack-start` and
-`pagegraph/vite` need it as an optional peer to parse the route files.
-
 ## 1. Bind site identity once
 
 Create `src/lib/seo.ts`. Route modules only provide page content; they do not repeat the origin,
@@ -216,7 +213,7 @@ export const Route = createFileRoute("/robots.txt")({ server: { handlers: { GET:
 ```
 
 `pagegraph/tanstack-start/server` also exports `seoGraph()` and `seoSite()` for other server code.
-Do not import `pagegraph/tanstack-start`, `pagegraph/config`, `pagegraph/vite`, or `pagegraph/audit`
+Do not import `pagegraph/tanstack-start`, `pagegraph/config`, or `pagegraph/audit`
 from code a Worker or browser bundle reaches; under those runtimes they resolve to a stub that
 throws at import.
 
@@ -310,8 +307,6 @@ seoRouteConfig({ outputPath, publicGroups, enforceCoverageIn, alwaysDisallow });
 pagegraph({ origin, routeConfig: { outputPath, publicGroups, enforceCoverageIn, alwaysDisallow } });
 ```
 
-`seoRouteConfig` remains in `pagegraph/vite` for Router-only apps.
-
 **robots and sitemap routes become `robotsTxt` and `sitemapXml`.**
 
 ```ts
@@ -325,9 +320,6 @@ export const Route = createFileRoute("/robots.txt")({ server: { handlers: { GET:
 **`pagegraph.config.ts` owns audit and workflow policy.** Origin, indexability, routes, collections,
 Markdown, and robots settings belong to `pagegraph()` in Vite. `tanstackStartGraph` supplies the
 graph and site identity together.
-
-**`@tanstack/router-generator` is an optional peer.** Install it alongside `pagegraph/tanstack-start`
-or `pagegraph/vite`.
 
 **`research-failure.json` is `failure.json`.** Workflows write the failure checkpoint under the new
 name in the output directory.

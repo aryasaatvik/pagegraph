@@ -12,7 +12,7 @@ import { resolveClaimsDocuments } from "../../decide/families/claims";
 import { readDevMarkdownCapture, readMarkdownCapture } from "../../markdown/documents";
 import { createMarkdownLock } from "../../markdown/lock";
 import { documentMarkdown, sectionMarkdown } from "../../markdown/markdown";
-import { loadPagegraphSettings, type EvaluateAppGraphOptions } from "../../tanstack-start/load";
+import type { EvaluateAppGraphOptions } from "../../tanstack-start/load";
 import { acquireLoadedGraph, loadSeoConfigOptional } from "../load-config";
 import { jsonFlag, printJson, printText, SeoCliError } from "../output";
 
@@ -72,7 +72,11 @@ export const markdownSettings = Effect.fn("CLI.markdownSettings")(function* (
   const settingsOptions: EvaluateAppGraphOptions = Option.isSome(dev)
     ? { root, command: "serve", mode: "development" }
     : { root };
-  const settings = yield* cliOperation(() => loadPagegraphSettings(settingsOptions));
+  const settings = yield* cliOperation(async () => {
+    // Vite is the app's dependency: load it only for commands that evaluate the app.
+    const { loadPagegraphSettings } = await import("../../tanstack-start/load");
+    return loadPagegraphSettings(settingsOptions);
+  });
   const { options, facts } = settings;
   if (options.markdown === undefined)
     return yield* new SeoCliError({

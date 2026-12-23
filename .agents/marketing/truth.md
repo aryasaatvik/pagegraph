@@ -17,7 +17,7 @@ Source: product decision for the site; every noun in the sub maps to a claim bel
 
 | Claim                                                                                                                                                               | Source                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| PageGraph is an npm library for route-declared SEO in TanStack Start and TanStack Router.                                                                           | README intro                                                             |
+| PageGraph is an npm library for route-declared SEO in TanStack Start.                                                                                               | README intro                                                             |
 | Each route declares its SEO policy and head once, in `staticData.seo`.                                                                                              | README intro, Quick start step 2                                         |
 | The `<head>`, sitemap, `robots.txt`, breadcrumbs, JSON-LD, cross-links and the CI check derive from that declaration.                                               | README intro                                                             |
 | `seo.head` returns the `meta` and canonical `links` TanStack renders: title, description, Open Graph and Twitter cards, robots, and the JSON-LD each page warrants. | README Quick start step 2                                                |
@@ -81,7 +81,7 @@ Claimable, but never in the hero and never described as required.
 
 - **Not a hosted service.** PageGraph is a library and a CLI that run in your repository and your build. There is no account, dashboard or hosted crawler.
 - **Not a crawler SaaS.** `pagegraph audit` and `links verify` fetch pages from your machine or CI, through a DNS-pinned, private-IP-blocked HTTP path. They do not monitor a site over time.
-- **Not framework-neutral for the plugin.** The `pagegraph()` plugin, server routes and Markdown capture are TanStack Start. TanStack Router apps without Start can use `buildSeoGraph` and `seoRouteConfig`. `pagegraph audit` is the only framework-independent command.
+- **Not framework-neutral for the plugin.** The `pagegraph()` plugin, server routes and Markdown capture are TanStack Start. `pagegraph audit` is the only framework-independent command.
 - **Not a ranking tool.** It checks that declarations are consistent and that rendered pages match them. Never promise rankings, traffic or "better SEO".
 - **Not a replacement for Google Search Console** or any analytics product.
 

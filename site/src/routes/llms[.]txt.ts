@@ -3,7 +3,7 @@ import { llmsSection } from "pagegraph/tanstack-start/server";
 
 const intro = `# PageGraph
 
-> Route-declared SEO for TanStack Start and TanStack Router: head tags, sitemap, robots.txt, JSON-LD and a CI gate from one declaration per route.
+> Route-declared SEO for TanStack Start: head tags, sitemap, robots.txt, JSON-LD and a CI gate from one declaration per route.
 
 Install with \`bun add pagegraph\`. Source and issues: https://github.com/aryasaatvik/pagegraph`;
 

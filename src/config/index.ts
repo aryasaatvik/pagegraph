@@ -1,46 +1,37 @@
 /**
  * `pagegraph/config` — the `pagegraph` CLI's configuration surface.
  *
- * The CLI is a set of pure views over one graph, but *acquiring* that graph is
- * host knowledge: only the app knows where its graph module lives and what its
- * module needs to evaluate. So the app declares it once in a `pagegraph.config.ts` at
- * its root, which the CLI discovers from the working directory:
+ * The CLI is a set of pure views over one graph, and the app's Vite config is what
+ * builds that graph. The app points at it once in a `pagegraph.config.ts` at its
+ * root, which the CLI discovers from the working directory:
  *
  * ```ts
  * // pagegraph.config.ts
- * import { defineSeoConfig, viteGraphLoader } from "pagegraph/config";
- * import { routeConfig } from "./lib/route-config";
+ * import { defineSeoConfig } from "pagegraph/config";
+ * import { tanstackStartGraph } from "pagegraph/tanstack-start";
  *
  * export default defineSeoConfig({
- *   loadGraph: viteGraphLoader({
- *     root: import.meta.dirname,
- *     entry: "/lib/seo/graph.ts",
- *     site: { origin: "https://example.com", indexable: true, robots: { disallow: routeConfig.robotsExclusions } },
- *   }),
+ *   loadGraph: tanstackStartGraph({ root: import.meta.dirname }),
  * });
  * ```
  *
- * Nothing here imports Effect. The CLI needs it (an optional peer dependency),
- * but a config file must not: it is the app's file, and the app may not be an
- * Effect app.
+ * Nothing here imports Effect or Vite: a config file is the app's file, and the
+ * app may not be an Effect app.
  */
 
 export type {
   GraphLoaderEnvironment,
-  GraphLoaderInput,
   LoadedSeoGraph,
   SeoGraphLoader,
   SiteRuntime,
-  ViteGraphLoaderOptions,
-} from "./vite-graph-loader";
-export { viteGraphLoader } from "./vite-graph-loader";
+} from "./graph-loader";
 
 export { loadPageHeads } from "./page-heads";
 
 import type { CoverageRule, OgImagePolicy } from "../core/checks";
 import type { ContentPolicy } from "../core/content";
 import type { FreshnessPolicy } from "../core/freshness";
-import type { SeoGraphLoader } from "./vite-graph-loader";
+import type { SeoGraphLoader } from "./graph-loader";
 
 export interface SeoWorkflowAgentConfig {
   /** Project-owned agent preset directory, relative to the project root. */
@@ -105,7 +96,7 @@ export interface SeoCliConfig {
   readonly freshness?: FreshnessPolicy | undefined;
   /** Agentic workflow host, context, and artifact settings. */
   readonly workflows?: SeoWorkflowConfig | undefined;
-  /** How the CLI gets the graph. {@link viteGraphLoader} covers the Vite-app case. */
+  /** How the CLI gets the graph. `tanstackStartGraph` from `pagegraph/tanstack-start` evaluates the app. */
   readonly loadGraph: SeoGraphLoader;
 }
 

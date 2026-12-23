@@ -246,9 +246,8 @@ export const loadSeoConfigOptional: Effect.Effect<SeoCliConfig | undefined, SeoC
   });
 
 /**
- * The live SEO graph as a scoped resource: whatever the loader acquired (for
- * {@link viteGraphLoader}, an in-process Vite server) is released when the
- * surrounding `Effect.scoped` exits, on success or failure.
+ * The live SEO graph as a scoped resource: whatever the loader acquired is released
+ * when the surrounding `Effect.scoped` exits, on success or failure.
  */
 export const acquireLoadedGraph = (
   config: SeoCliConfig,
@@ -258,7 +257,7 @@ export const acquireLoadedGraph = (
     yield* Effect.logDebug("Loading the SEO graph…");
 
     const load = async (): Promise<LoadedSeoGraph> => {
-      const loaded: unknown = await config.loadGraph(undefined, environment);
+      const loaded: unknown = await config.loadGraph(environment);
       if (!isLoadedSeoGraph(loaded)) {
         let disposeFailure: unknown;
         if (Predicate.isObject(loaded) && Predicate.isFunction(loaded["dispose"])) {
@@ -285,7 +284,7 @@ export const acquireLoadedGraph = (
         catch: (cause) => new SeoCliError({ message: messageOf(cause) }),
       }),
       // The graph is already in hand by release time, so a failed dispose must
-      // not take the command down with it — a leaked Vite server in a
+      // not take the command down with it — a leaked handle in a
       // short-lived CLI process is worth a warning, not a crash.
       (acquired) =>
         Effect.promise(() => acquired.dispose()).pipe(

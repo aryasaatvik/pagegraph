@@ -125,7 +125,7 @@ export const checkReport = {
   summary: "2 structural, 2 editorial — structural violations fail the check.",
 } as const;
 
-/** The coverage gate's failure message prefix, from `pagegraph/vite`'s route-config plugin. */
+/** The coverage gate's failure message prefix, from the plugin's route-config gate. */
 export const coverageFailure = "declare neither staticData nor head";
 
 /** The rendered-markdown fixture's authored hero section. */

@@ -10,8 +10,8 @@ import { decodeFacts, type Facts } from "../markdown/facts";
 
 import { createRunnableDevEnvironment, resolveConfig, type Plugin, type InlineConfig } from "vite";
 
-import type { LoadedSeoGraph, SeoGraphLoader } from "../config/vite-graph-loader";
-import { withCleanStdout } from "../config/vite-graph-loader";
+import type { LoadedSeoGraph, SeoGraphLoader } from "../config/graph-loader";
+import { withCleanStdout } from "./clean-stdout";
 import { evaluateGraph, planGraph, type AppGraph } from "./graph";
 import type { PagegraphPluginApi } from "./plugin";
 
@@ -145,7 +145,7 @@ export async function evaluateAppGraph(
  */
 export const tanstackStartGraph =
   (options: EvaluateAppGraphOptions): SeoGraphLoader =>
-  async (_input, environment): Promise<LoadedSeoGraph> => {
+  async (environment): Promise<LoadedSeoGraph> => {
     const { graph, site, pagegraph } = await withCleanStdout(() =>
       evaluateAppGraph({
         ...options,

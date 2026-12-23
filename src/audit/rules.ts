@@ -49,26 +49,48 @@ const finding = (
   ...(observed === undefined ? {} : { observed }),
 });
 
-/** Generic page-quality rules. They accept the normalized evidence shape used
- * by HTTP and hosted scanners, while remaining pure and dependency-free. */
-export const pageRules: readonly ScannerRule[] = [
-  {
-    id: "http-status",
-    evaluate: (observation, input) => {
-      const status = record(pageEvidence(observation.evidence))?.status;
-      return typeof status === "number" && status >= 400
-        ? [
-            finding(
-              input,
-              "http-status",
-              `Fetch returned HTTP ${status}.`,
-              "Return a successful HTTP status.",
-              status,
-            ),
-          ]
-        : [];
-    },
-  },
+/** Statuses a site answers an automated client with when it turns the request away. */
+const REFUSED = new Set([401, 403, 407, 429, 451]);
+
+/** Why the page itself was never received, or undefined when it was. */
+const fetchFailure = (
+  observation: ScannerObservation,
+  input: ScannerInput,
+): AuditFinding | undefined => {
+  const evidence = record(pageEvidence(observation.evidence));
+  const status = evidence?.["status"];
+  if (typeof status === "number") {
+    if (status >= 200 && status < 300) return undefined;
+    return REFUSED.has(status)
+      ? finding(
+          input,
+          "fetch-blocked",
+          `The site refused the audit's request with HTTP ${status}, so the page was not checked.`,
+          'Let the audit through (user agent "pagegraph"), or audit a host that does.',
+          status,
+        )
+      : finding(
+          input,
+          "http-status",
+          `Fetch returned HTTP ${status}, so the page was not checked.`,
+          "Return a successful HTTP status.",
+          status,
+        );
+  }
+  const error = evidence?.["error"];
+  return typeof error === "string"
+    ? finding(
+        input,
+        "fetch-failed",
+        `The page could not be fetched: ${error}`,
+        "Make the page reachable from where the audit runs, then audit it again.",
+        error,
+      )
+    : undefined;
+};
+
+/** Rules about the page's own HTML. An error page or a failed fetch says nothing about it. */
+const documentRules: readonly ScannerRule[] = [
   {
     id: "title-length",
     evaluate: (observation, input) => {
@@ -221,6 +243,23 @@ export const pageRules: readonly ScannerRule[] = [
       });
     },
   },
+];
+
+/** Generic page-quality rules. They accept the normalized evidence shape used
+ * by HTTP and hosted scanners, while remaining pure and dependency-free. */
+export const pageRules: readonly ScannerRule[] = [
+  {
+    id: "fetch",
+    evaluate: (observation, input) => {
+      const failure = fetchFailure(observation, input);
+      return failure === undefined ? [] : [failure];
+    },
+  },
+  ...documentRules.map((rule): ScannerRule => ({
+    ...rule,
+    evaluate: (observation, input) =>
+      fetchFailure(observation, input) === undefined ? rule.evaluate(observation, input) : [],
+  })),
 ];
 
 export const evaluateRules = (

@@ -24,14 +24,15 @@ These rules run on the declared graph with `pagegraph check`.
 | `related-target-missing-link`   | structural | A `related` target route with no `link` card; collection instances are exempt           |
 | `redirect-in-sitemap`           | structural | A redirect that appears in the sitemap                                                  |
 | `invalid-date`                  | structural | A `publishedAt` or `modifiedAt` that is not ISO 8601                                    |
+| `declared-translation`          | structural | A page declared at the URL of a translated page                                         |
 | `inbound-link-coverage`         | structural | A page below its `minInbound` count of incoming `related` edges                         |
 | `coverage-rule-unmatched`       | structural | A coverage rule that matches no sitemap-eligible page                                   |
 | `missing-og-image`              | structural | A sitemap-eligible page without a resolved image; severity follows the `ogImage` policy |
 | `invalid-og-image`              | structural | An image URL that is not HTTP(S) or a local path; severity follows the `ogImage` policy |
 | `missing-og-image-file`         | structural | A same-origin image with no file under `public/`; severity follows the `ogImage` policy |
 | `robots-blocks-sitemap-url`     | structural | A published URL the rendered `robots.txt` disallows for `User-agent: *`                 |
-| `duplicate-title`               | editorial  | A title shared by several pages                                                         |
-| `duplicate-description`         | editorial  | A description shared by several pages                                                   |
+| `duplicate-title`               | editorial  | A title shared by several pages in one language                                         |
+| `duplicate-description`         | editorial  | A description shared by several pages in one language                                   |
 | `title-length`                  | editorial  | A title over 70 or under 10 characters                                                  |
 | `description-length`            | editorial  | A description over 160 or under 50 characters                                           |
 | `stale-page`                    | editorial  | A sitemap-eligible page older than the `freshness` policy                               |
@@ -56,18 +57,22 @@ Only sitemap-eligible pages are judged. A page without a date is reported as und
 
 These rules run with `pagegraph check --site <url>` on the server-rendered HTML.
 
-| Rule                                    | Severity   | Fails when                                                                                 |
-| --------------------------------------- | ---------- | ------------------------------------------------------------------------------------------ |
-| `rendered-page-unavailable`             | structural | The page errors, is not HTML, is truncated, or redirects off its declared path             |
-| `rendered-robots-mismatch`              | structural | An indexable page renders a `noindex` robots meta, or a `noindex` declaration renders none |
-| `rendered-canonical-mismatch`           | structural | The canonical is missing or its path is not the declared path                              |
-| `missing-h1`, `multiple-h1`, `empty-h1` | structural | The page does not have exactly one H1 with text                                            |
-| `faq-not-visible`                       | structural | A FAQPage question or answer is not in the rendered text                                   |
-| `offer-price-not-visible`               | structural | An Offer or AggregateOffer price does not appear on the page                               |
-| `heading-level-skip`                    | editorial  | The main-content outline skips a level (h2 → h4)                                           |
-| `h1-title-mismatch`                     | editorial  | The H1 and `<title>` share no significant term                                             |
-| `webpage-head-mismatch`                 | editorial  | A WebPage `name` or `description` disagrees with the head                                  |
-| `thin-content`                          | editorial  | Main content is under the page's `content.minWords` floor                                  |
-| `content-rule-unmatched`                | structural | A `content.minWords` rule matches no sitemap-eligible page                                 |
+| Rule                                    | Severity   | Fails when                                                                                            |
+| --------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------- |
+| `rendered-page-unavailable`             | structural | The page errors, is not HTML, is truncated, or redirects off its declared path                        |
+| `rendered-robots-mismatch`              | structural | An indexable page renders a `noindex` robots meta, or a `noindex` declaration or a draft renders none |
+| `rendered-canonical-mismatch`           | structural | The canonical is missing or its path is not the declared path                                         |
+| `rendered-language-mismatch`            | structural | A translated page's `<html lang>` is not its language                                                 |
+| `one-sided-alternate`                   | structural | A live page lacks an `hreflang` link to one of its versions, `x-default`, or a page that links to it  |
+| `draft-in-alternates`                   | structural | A page has an `hreflang` link to a draft, or a draft has any                                          |
+| `draft-in-sitemap`                      | structural | The served `/sitemap.xml` lists a draft                                                               |
+| `missing-h1`, `multiple-h1`, `empty-h1` | structural | The page does not have exactly one H1 with text                                                       |
+| `faq-not-visible`                       | structural | A FAQPage question or answer is not in the rendered text                                              |
+| `offer-price-not-visible`               | structural | An Offer or AggregateOffer price does not appear on the page                                          |
+| `heading-level-skip`                    | editorial  | The main-content outline skips a level (h2 → h4)                                                      |
+| `h1-title-mismatch`                     | editorial  | The H1 and `<title>` share no significant term                                                        |
+| `webpage-head-mismatch`                 | editorial  | A WebPage `name` or `description` disagrees with the head                                             |
+| `thin-content`                          | editorial  | Main content is under the page's `content.minWords` floor                                             |
+| `content-rule-unmatched`                | structural | A `content.minWords` rule matches no sitemap-eligible page                                            |
 
 `pagegraph audit` runs the heading and structured-data rules on every audited HTML page too. The robots, canonical and word-count rules need the declared graph, so they stay in `check`.

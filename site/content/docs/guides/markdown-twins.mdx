@@ -196,7 +196,7 @@ export const Route = createFileRoute("/llms.txt")({
 });
 ```
 
-`llmsSection()` returns the generated section for custom composition. It includes rendered twins and explicitly grouped pages, using graph titles and descriptions and `markdown.origin`. A build that is not indexable links to the host that asked instead, or root-relative when called without one.
+`llmsSection()` returns the generated section for custom composition. It includes rendered twins and explicitly grouped pages, using graph titles and descriptions and `markdown.origin`. Pages marked `noindex` are left out. A build that is not indexable links to the host that asked instead, or root-relative when called without one.
 
 ### Serve llms-full.txt
 

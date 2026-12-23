@@ -20,6 +20,14 @@ export const runtimeEntries = [
     does: "withMarkdown, which serves Markdown twins on request",
   },
   { entry: "pagegraph/tanstack-start/react", does: "The capture-aware Link" },
+  {
+    entry: "pagegraph/tanstack-start/languages",
+    does: "localizeRouter, which gives a router its page's language",
+  },
+  {
+    entry: "pagegraph/tanstack-start/languages/server",
+    does: "withLanguages, which serves translated pages",
+  },
   { entry: "pagegraph/tanstack-start/prerender-worker", does: "The non-deployed prerender Worker" },
 ] as const;
 
@@ -61,7 +69,7 @@ function Column({
           <li
             key={entry.entry}
             style={{
-              padding: "10px 0",
+              padding: "6px 0",
               borderTop: "1.5px solid var(--pg-line)",
               display: "flex",
               flexDirection: "column",

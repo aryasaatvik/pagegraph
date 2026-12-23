@@ -45,15 +45,62 @@ vi.mock("virtual:pagegraph/runtime", () => ({
         policy: { kind: "page" },
         head: { title: "About", description: "Unlisted" },
       },
+      {
+        path: "/internal",
+        kind: "page",
+        source: "route",
+        policy: { kind: "page", robots: "noindex, follow" },
+        markdown: "rendered",
+        head: { title: "Internal", description: "Kept out of search" },
+      },
+      {
+        path: "/legacy",
+        kind: "page",
+        source: "route",
+        policy: { kind: "page" },
+        markdown: "source",
+        llms: "Reference",
+        head: { title: "Legacy API", description: "Superseded", robots: "none" },
+      },
     ],
     edges: [],
+    languages: {
+      default: "en",
+      translations: [
+        {
+          path: "/de/guides/email",
+          source: "/guides/email",
+          language: "de",
+          status: "live",
+          title: "E-Mail",
+          description: "E-Mails senden",
+        },
+        {
+          path: "/de/internal",
+          source: "/internal",
+          language: "de",
+          status: "live",
+          title: "Intern",
+          description: "Nicht in der Suche",
+        },
+        {
+          path: "/es/guides/email",
+          source: "/guides/email",
+          language: "es",
+          status: "draft",
+          title: "Correo",
+          description: "Enviar correo",
+        },
+      ],
+    },
   },
   site: { origin: "https://html.example", indexable: true },
   markdown: { origin: "https://documents.example" },
   facts: undefined,
 }));
 
-import { llmsSection, llmsTxt } from "../../src/tanstack-start/server";
+import { llmsFullTxt, llmsSection, llmsTxt } from "../../src/tanstack-start/server";
+import { twinReaders } from "../../src/tanstack-start/twins";
 
 describe("graph llms.txt serving", () => {
   it("lists rendered twins and explicitly grouped source pages using the document origin", () => {
@@ -68,6 +115,24 @@ describe("graph llms.txt serving", () => {
     expect(section).not.toContain("Template");
     expect(section).not.toContain("About");
     expect(section).not.toContain("<!--");
+  });
+
+  it("lists live translations last, under their language", () => {
+    expect(llmsSection()).toMatch(
+      /## Reference[^#]*## German\n\n- \[E-Mail\]\(https:\/\/documents\.example\/de\/guides\/email\.md\): E-Mails senden\n$/,
+    );
+  });
+
+  it("leaves noindex and draft pages out of llms.txt and llms-full.txt", async () => {
+    const request = new Request("https://documents.example/llms-full.txt");
+    const read: Array<string> = [];
+    twinReaders.set(request, async (path) => {
+      read.push(path);
+      return new Response(`# Twin of ${path}`);
+    });
+    const files = [await llmsTxt()().text(), await (await llmsFullTxt()({ request })).text()];
+    expect(read).toEqual(["/guides/email", "/", "/reference", "/de/guides/email"]);
+    for (const file of files) expect(file).not.toMatch(/internal|legacy|\/es\//i);
   });
 
   it("composes additional sections into a native Start GET handler", async () => {

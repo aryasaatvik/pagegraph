@@ -11,7 +11,7 @@
 import { graph as graphJson, site as siteRuntime, markdown } from "virtual:pagegraph/runtime";
 
 import type { SeoGraph } from "../core/graph";
-import { renderRobots, renderSitemap } from "../core/projections";
+import { isNoindex, renderRobots, renderSitemap } from "../core/projections";
 import { graphFromJson } from "../core/wire";
 import type { SiteRuntime } from "./graph";
 import { llmsGroups, llmsMarkdown, type LlmsPage } from "../markdown/llms";
@@ -135,8 +135,10 @@ function translatedPages(): ReadonlyArray<LlmsPage> {
   const names = new Intl.DisplayNames([languages.default], { type: "language" });
   return languages.translations.flatMap(({ path, source, language, status, ...listing }) => {
     const { title, description } = listing;
+    const node = nodes.get(source);
     return status === "live" &&
-      nodes.get(source)?.markdown === "rendered" &&
+      node?.markdown === "rendered" &&
+      !isNoindex(node) &&
       title !== undefined &&
       description !== undefined
       ? [{ document: { path, title, description }, language: names.of(language) ?? language }]
@@ -146,13 +148,15 @@ function translatedPages(): ReadonlyArray<LlmsPage> {
 
 /**
  * The pages llms.txt and llms-full.txt list: rendered twins and explicitly grouped pages, then the
- * twins of live translations.
+ * twins of live translations. A page kept out of search is kept out of both files.
  */
 function llmsPages(): ReadonlyArray<LlmsPage> {
   const pages = [...seoGraph().nodes.values()]
     .filter(
       (node) =>
-        !node.path.includes("$") && (node.markdown === "rendered" || node.llms !== undefined),
+        !node.path.includes("$") &&
+        !isNoindex(node) &&
+        (node.markdown === "rendered" || node.llms !== undefined),
     )
     .map((node) => {
       if (node.head?.title === undefined || node.head.description === undefined)

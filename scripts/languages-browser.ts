@@ -80,8 +80,10 @@ const serve = async (
   return { origin: await started.promise, stop };
 };
 
+type Status = "live" | "draft";
+
 /** Two languages rendering at once must not share a dictionary. */
-const checkConcurrentRequests = async (origin: string): Promise<void> => {
+const checkConcurrentRequests = async (origin: string, status: Status): Promise<void> => {
   const pages = await Promise.all(
     Array.from({ length: 60 }, async (_, index) => {
       const spanish = index % 2 === 1;
@@ -98,12 +100,21 @@ const checkConcurrentRequests = async (origin: string): Promise<void> => {
       throw new Error(`A ${spanish ? "Spanish" : "English"} response mixed languages`);
     if (!spanish && html.includes("Exportación"))
       throw new Error("An English response carries Spanish translations");
-    if ((response.headers.get("x-robots-tag") === "noindex") !== spanish)
-      throw new Error("Only translated pages may answer noindex");
+    const isDraft = spanish && status === "draft";
+    if ((response.headers.get("x-robots-tag") === "noindex") !== isDraft)
+      throw new Error("Only a draft may answer noindex");
+    if (html.includes('hrefLang="x-default"') !== (status === "live"))
+      throw new Error(
+        `A ${status} language must ${status === "live" ? "" : "not "}have alternates`,
+      );
   }
 };
 
-export const checkBrowser = async (directory: string, mode: "preview" | "dev"): Promise<void> => {
+export const checkBrowser = async (
+  directory: string,
+  mode: "preview" | "dev",
+  status: Status,
+): Promise<void> => {
   const server = await serve(directory, mode);
   const browser = await puppeteer.launch({
     channel: "chrome",
@@ -166,6 +177,12 @@ export const checkBrowser = async (directory: string, mode: "preview" | "dev"): 
     await page.click('nav a[hreflang="es"]');
     await expectPage(page, "/es/pricing", "es", "Precios");
     await hydrated(page);
+    const alternates = await page.$$eval("link[hreflang]", (links) =>
+      links.map((link) => `${link.getAttribute("hreflang")} ${new URL(link.href).pathname}`),
+    );
+    const published = ["en /pricing", "es /es/pricing", "x-default /pricing"];
+    if (alternates.join() !== (status === "live" ? published : []).join())
+      throw new Error(`The ${status} page's head links to ${alternates.join() || "nothing"}`);
     await expectText(page, "#review", "Ada dice: «Se amortizó en una semana».");
     await expectText(page, "#rich", "Conócenos mejor o lee nuestra lista completa de funciones.");
     await expectText(
@@ -187,8 +204,9 @@ export const checkBrowser = async (directory: string, mode: "preview" | "dev"): 
     await expectText(page, "h1", "Todas las funciones");
     await expectText(page, "nav", "Precios");
     await expectDocument(true, "Navigating in Spanish");
-    if ((await page.$('meta[name="robots"][content="noindex"]')) === null)
-      throw new Error("A translated page lost noindex after navigation");
+    const isNoindex = (await page.$('meta[name="robots"][content="noindex"]')) !== null;
+    if (isNoindex !== (status === "draft"))
+      throw new Error(`A ${status} page has the wrong robots after navigation`);
 
     await page.goBack();
     await expectPage(page, "/es/pricing", "es", "Precios");
@@ -211,10 +229,15 @@ export const checkBrowser = async (directory: string, mode: "preview" | "dev"): 
 
     if (problems.length > 0)
       throw new Error(`The browser reported problems in ${mode}:\n${problems.join("\n")}`);
-    await checkConcurrentRequests(origin);
+    await checkConcurrentRequests(origin, status);
     const sitemap = await fetch(`${origin}/sitemap.xml`).then((response) => response.text());
-    if (!sitemap.includes("https://example.com/pricing</loc>") || sitemap.includes("/es"))
-      throw new Error(`The sitemap must list only English pages:\n${sitemap}`);
+    const listsSpanish = sitemap.includes("<loc>https://example.com/es/pricing</loc>");
+    if (
+      !sitemap.includes("<loc>https://example.com/pricing</loc>") ||
+      listsSpanish !== (status === "live") ||
+      listsSpanish !== sitemap.includes("/es")
+    )
+      throw new Error(`The sitemap must list Spanish pages only once they are live:\n${sitemap}`);
   } finally {
     await browser.close();
     await server.stop();

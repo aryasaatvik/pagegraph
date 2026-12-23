@@ -20,7 +20,7 @@ import { resolveCrumbTrail } from "./breadcrumbs";
 import type { JsonLdEntry } from "./json-ld-composition";
 import type { SeoConfig } from "./site";
 import { createJsonLd, type JsonLd } from "./json-ld";
-import { publishedHead, type PublishedHead } from "../languages/published";
+import { publishedHead, type PublishedHead } from "./published-head";
 import { matchLanguage, type LanguageRuntime } from "./language";
 
 /** Structural subset of TanStack's head() ctx — the leaf match plus the full chain. */

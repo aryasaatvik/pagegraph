@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { root, runSuccessfully, serveAuditFixture, testedVersions } from "./consumer";
+import { cliRuntimes, root, runSuccessfully, serveAuditFixture, testedVersions } from "./consumer";
 
 /** The Start app a reader already has when they open the quick start. */
 const existingApp = path.join(root, "tests/fixtures/quick-start-app");
@@ -102,10 +102,15 @@ export const checkQuickStart = async (tarball: string, directory: string): Promi
   const bin = (name: string) => path.join(directory, "node_modules/.bin", name);
   await runSuccessfully([bin("vite"), "build"], directory, { env });
   await runSuccessfully([bin("tsc"), "--noEmit"], directory, { env });
-  const check = JSON.parse(
-    await runSuccessfully([bin("pagegraph"), "check", "--json"], directory, { env }),
-  ) as { readonly ok: boolean };
-  if (!check.ok) throw new Error("pagegraph check did not pass in the quick start app");
+  const cli = path.join(directory, "node_modules/pagegraph/dist/cli.js");
+  for (const runtime of cliRuntimes) {
+    const check = JSON.parse(
+      // eslint-disable-next-line no-await-in-loop -- Concurrent graph loads would share Vite's cache.
+      await runSuccessfully([runtime, cli, "check", "--json"], directory, { env }),
+    ) as { readonly ok: boolean };
+    if (!check.ok)
+      throw new Error(`pagegraph check on ${runtime} did not pass in the quick start app`);
+  }
 
   const served = await runSuccessfully(
     [
@@ -150,20 +155,24 @@ export const checkStandaloneCli = async (
     if (existsSync(path.join(directory, "node_modules", peer)))
       throw new Error(`Installing pagegraph alone also installed ${peer}`);
   }
-  const executable = path.join(directory, "node_modules/.bin/pagegraph");
-  const reported = await runSuccessfully([executable, "--version"], directory);
-  if (reported.trim() !== `pagegraph v${version}`)
-    throw new Error(`Standalone pagegraph reported ${reported.trim()}`);
+  const cli = path.join(directory, "node_modules/pagegraph/dist/cli.js");
   const fixture = serveAuditFixture();
   try {
-    const report = JSON.parse(
-      await runSuccessfully(
-        [executable, "audit", fixture.url.href, "--allow-private", "--probe-only", "--json"],
-        directory,
-      ),
-    ) as { readonly findings: ReadonlyArray<unknown> };
-    if (report.findings.length !== 0)
-      throw new Error("Standalone pagegraph audit did not return the expected clean report");
+    for (const runtime of cliRuntimes) {
+      // eslint-disable-next-line no-await-in-loop
+      const reported = await runSuccessfully([runtime, cli, "--version"], directory);
+      if (reported.trim() !== `pagegraph v${version}`)
+        throw new Error(`Standalone pagegraph on ${runtime} reported ${reported.trim()}`);
+      const report = JSON.parse(
+        // eslint-disable-next-line no-await-in-loop
+        await runSuccessfully(
+          [runtime, cli, "audit", fixture.url.href, "--allow-private", "--probe-only", "--json"],
+          directory,
+        ),
+      ) as { readonly findings: ReadonlyArray<unknown> };
+      if (report.findings.length !== 0)
+        throw new Error(`Standalone pagegraph audit on ${runtime} did not return a clean report`);
+    }
   } finally {
     await fixture.stop(true);
   }

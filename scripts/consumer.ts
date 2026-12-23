@@ -9,6 +9,9 @@ export type RunResult = {
   readonly stderr: string;
 };
 
+/** What the published CLI runs on. */
+export const cliRuntimes = ["node", "bun"] as const;
+
 type RunOptions = { readonly env?: Record<string, string | undefined> };
 
 export const run = async (

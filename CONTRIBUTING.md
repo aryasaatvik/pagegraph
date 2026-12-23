@@ -1,6 +1,7 @@
 # Contributing
 
-Use Bun 1.4.4, pinned in `package.json`, and Node.js 24 for the packed-consumer checks.
+Use Bun 1.4.4, pinned in `package.json`, and Node.js 24 for the packed-consumer checks. The packed CLI has to
+pass the same checks on Node and Bun; CI repeats them on Node 22.19, the oldest supported release.
 
 ```sh
 bun install --frozen-lockfile

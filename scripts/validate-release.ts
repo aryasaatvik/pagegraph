@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { root, run, runSuccessfully } from "./consumer";
 import { checkPackedCli } from "./packed-cli";
-import { checkQuickStart, checkStandaloneCli } from "./quick-start";
+import { checkCloudflareOutput, checkQuickStart, checkStandaloneCli } from "./quick-start";
 
 type PackResult = {
   readonly name: string;
@@ -206,6 +206,7 @@ try {
 
   await checkStandaloneCli(tarball, path.join(temporary, "standalone"), manifest.version);
   await checkQuickStart(tarball, path.join(temporary, "quick-start"));
+  await checkCloudflareOutput(path.join(temporary, "quick-start"));
 
   const installedRoot = path.join(installDirectory, "node_modules", packageName);
   const installedManifest = JSON.parse(

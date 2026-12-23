@@ -179,15 +179,16 @@ ${readFileSync(route, "utf8")}`,
     },
   );
 
-  it.each([
-    {
-      output: ".cloudflare/output",
-      plugin:
-        'cloudflare({ viteEnvironment: { name: "ssr" }, inspectorPort: false, experimental: { newConfig: { cfBuildOutput: true, types: { generate: false } } } })',
-    },
-    {
-      output: "dist",
-      plugin: `{
+  // `test:artifact` covers `@cloudflare/vite-plugin` itself, whose config file only loads on Node.
+  it("leaves a finished build alone when a plugin clears the output of a new one", async () => {
+    await withFixtureCopy(
+      (root) => {
+        const config = join(root, "vite.config.ts");
+        writeFileSync(
+          config,
+          `import { rmSync, writeFileSync } from "node:fs";\n${readFileSync(config, "utf8").replace(
+            "plugins: [",
+            `plugins: [{
         name: "clears-output-for-a-build",
         configResolved(config) {
           if (config.command === "build") rmSync(new URL("./dist", import.meta.url), { recursive: true, force: true });
@@ -195,53 +196,34 @@ ${readFileSync(route, "utf8")}`,
         buildStart() {
           if (this.environment.config.command === "build") writeFileSync(new URL("./dist-started", import.meta.url), "");
         },
-      }`,
-    },
-  ])(
-    "leaves a finished build in $output untouched",
-    async ({ output, plugin }) => {
-      await withFixtureCopy(
-        (root) => {
-          const config = join(root, "vite.config.ts");
-          writeFileSync(
-            config,
-            `import { rmSync, writeFileSync } from "node:fs";\nimport { cloudflare } from "@cloudflare/vite-plugin";\n${readFileSync(
-              config,
-              "utf8",
-            ).replace("plugins: [", `plugins: [${plugin},`)}`,
-          );
-          writeFileSync(
-            join(root, "cloudflare.config.ts"),
-            'export default { worker: { name: "fixture", entrypoint: "./src/server-entry.ts", compatibilityDate: "2026-09-20" } };\n',
-          );
-        },
-        async (root) => {
-          const builder = await createBuilder({
-            root,
-            configFile: join(root, "vite.config.ts"),
-            logLevel: "error",
-          });
-          await builder.buildApp();
-          const files = () =>
-            readdirSync(root, { recursive: true, withFileTypes: true })
-              .filter((entry) => entry.isFile())
-              .map((entry) => join(entry.parentPath, entry.name))
-              .filter((file) => !file.startsWith(join(root, "node_modules")))
-              .map((file) => `${file.slice(root.length + 1)} ${statSync(file).mtimeMs}`)
-              .sort();
-          rmSync(join(root, "dist-started"), { force: true });
-          const built = files();
-          expect(built.some((file) => file.startsWith(output))).toBe(true);
+      },`,
+          )}`,
+        );
+      },
+      async (root) => {
+        const builder = await createBuilder({
+          root,
+          configFile: join(root, "vite.config.ts"),
+          logLevel: "error",
+        });
+        await builder.buildApp();
+        const files = () =>
+          readdirSync(root, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map((entry) => join(entry.parentPath, entry.name))
+            .filter((file) => !file.startsWith(join(root, "node_modules")))
+            .map((file) => `${file.slice(root.length + 1)} ${statSync(file).mtimeMs}`)
+            .sort();
+        rmSync(join(root, "dist-started"));
+        const built = files();
+        expect(built.some((file) => file.startsWith("dist/"))).toBe(true);
 
-          const loaded = await tanstackStartGraph({ root })();
-          // The config file still describes the deployed site.
-          expect(loaded.site.origin).toBe("https://example.com");
-          expect(files()).toEqual(built);
-        },
-      );
-    },
-    60_000,
-  );
+        const loaded = await tanstackStartGraph({ root })();
+        expect(loaded.site.origin).toBe("https://example.com");
+        expect(files()).toEqual(built);
+      },
+    );
+  }, 60_000);
 
   it("names a route that cannot evaluate and how to exclude it", async () => {
     await withFixtureCopy(

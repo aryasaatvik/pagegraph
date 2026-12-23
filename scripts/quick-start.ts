@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { cliRuntimes, root, runSuccessfully, serveAuditFixture, testedVersions } from "./consumer";
@@ -167,6 +167,73 @@ export const checkQuickStart = async (tarball: string, directory: string): Promi
     if (!served.includes(expected))
       throw new Error(`The quick start app did not serve ${expected}\n${served}`);
   }
+};
+
+/** Every file under a directory with its modification time. */
+const snapshot = async (directory: string): Promise<ReadonlyArray<string>> => {
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
+  const files = entries.filter((entry) => entry.isFile());
+  return (
+    await Promise.all(
+      files.map(async (entry) => {
+        const file = path.join(entry.parentPath, entry.name);
+        return `${path.relative(directory, file)} ${(await stat(file)).mtimeMs}`;
+      }),
+    )
+  ).toSorted();
+};
+
+/**
+ * Build the quick start app for Cloudflare, then check it: `check` must leave the output as it
+ * found it, since `build && check && deploy` ships that directory. Node only, because the plugin
+ * does not load `cloudflare.config.ts` on Bun.
+ */
+export const checkCloudflareOutput = async (directory: string): Promise<void> => {
+  const plugin = "@cloudflare/vite-plugin";
+  const { [plugin]: version } = await testedVersions([plugin]);
+  await runSuccessfully(
+    ["bun", "add", "--dev", "--ignore-scripts", `${plugin}@${version}`],
+    directory,
+  );
+  await writeFile(
+    path.join(directory, "src/worker.ts"),
+    'export { default } from "@tanstack/react-start/server-entry";\n',
+  );
+  await writeFile(
+    path.join(directory, "cloudflare.config.ts"),
+    'export default { worker: { name: "example", entrypoint: "./src/worker.ts", compatibilityDate: "2026-09-20" } };\n',
+  );
+  const config = path.join(directory, "vite.config.ts");
+  const vite = await readFile(config, "utf8");
+  await writeFile(
+    config,
+    `import { cloudflare } from "${plugin}";\n${vite.replace(
+      "plugins: [",
+      `plugins: [
+    cloudflare({
+      viteEnvironment: { name: "ssr" },
+      experimental: { newConfig: { cfBuildOutput: true, types: { generate: false } } },
+    }),`,
+    )}`,
+  );
+
+  const env = { ...process.env, NODE_ENV: "production", DEPLOY_ENV: "production" };
+  await runSuccessfully([path.join(directory, "node_modules/.bin/vite"), "build"], directory, {
+    env,
+  });
+  const output = path.join(directory, ".cloudflare/output");
+  const built = await snapshot(output);
+  if (built.length === 0) throw new Error("The Cloudflare build wrote no output");
+  await runSuccessfully(
+    ["node", path.join(directory, "node_modules/pagegraph/dist/cli.js"), "check"],
+    directory,
+    { env },
+  );
+  const checked = existsSync(output) ? await snapshot(output) : [];
+  if (checked.join("\n") !== built.join("\n"))
+    throw new Error(
+      `pagegraph check changed the Cloudflare build output: ${built.length} files became ${checked.length}`,
+    );
 };
 
 /** `pagegraph` installed alone audits any site: no Vite, no Start, no config. */

@@ -212,6 +212,9 @@ export const checkBrowser = async (directory: string, mode: "preview" | "dev"): 
     if (problems.length > 0)
       throw new Error(`The browser reported problems in ${mode}:\n${problems.join("\n")}`);
     await checkConcurrentRequests(origin);
+    const sitemap = await fetch(`${origin}/sitemap.xml`).then((response) => response.text());
+    if (!sitemap.includes("https://example.com/pricing</loc>") || sitemap.includes("/es"))
+      throw new Error(`The sitemap must list only English pages:\n${sitemap}`);
   } finally {
     await browser.close();
     await server.stop();

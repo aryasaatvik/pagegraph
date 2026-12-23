@@ -5,11 +5,22 @@ export interface LanguageOptions {
   /**
    * A `"draft"` page is `noindex`, stays out of the sitemap, alternates and `llms.txt`, and shows
    * English where a translation is missing. A `"live"` page is published like any other, and the
-   * build fails while it has a missing or invalid translation.
+   * build fails while it has a missing, outdated, invalid or unreviewed translation.
    */
   readonly status: "draft" | "live";
   /** Graph paths to serve in this language: exact paths or globs such as `/tools/*`. */
   readonly pages: ReadonlyArray<string>;
+  /** Guidance for `pagegraph translate`. A site never ships it. */
+  readonly translate?: TranslateOptions | undefined;
+}
+
+export interface TranslateOptions {
+  /** OpenRouter model id. Defaults to `anthropic/claude-sonnet-5.6`. */
+  readonly model?: string | undefined;
+  /** How to write, such as `"Address the reader as tú."`. */
+  readonly style?: string | undefined;
+  /** Fixed translations of terms. Map a name to itself to keep it in English. */
+  readonly glossary?: Readonly<Record<string, string>> | undefined;
 }
 
 /** The default language, plus options for each translated one: `{ default: "en", es: { … } }`. */
@@ -50,6 +61,14 @@ export function resolveLanguages(options: LanguagesOptions | undefined): Languag
       throw new Error(`${at} needs { status: "draft" | "live", pages: [...] }.`);
     if (value.status !== "draft" && value.status !== "live")
       throw new Error(`${at} has status "${String(value.status)}"; use "draft" or "live".`);
+    const { model, style, glossary = {} } = value.translate ?? {};
+    if (
+      [model, style].some((text) => text !== undefined && typeof text !== "string") ||
+      !Object.values(glossary).every((term) => typeof term === "string")
+    )
+      throw new Error(
+        `${at} has an invalid translate option; it takes { model, style, glossary: { term: "translation" } }.`,
+      );
     translated.set(language, value);
   }
   if (translated.size === 0)

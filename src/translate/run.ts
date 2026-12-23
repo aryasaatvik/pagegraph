@@ -1,0 +1,161 @@
+/**
+ * Run a translation plan. Each accepted translation is saved before the next call, a rejected one
+ * goes back with the reason, and nothing starts that could pass the spend limit.
+ */
+
+import type * as AiError from "effect/ai/AiError";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
+import * as Semaphore from "effect/Semaphore";
+
+import { translationProblem } from "../languages/message";
+import type { PendingMessage, TranslationBatch } from "./plan";
+import { translationPrompt, type Rejection, type TranslationPrompt } from "./prompt";
+import { costBound, type CallUsage, type Ledger } from "./spend";
+
+export interface TranslationReply {
+  readonly translations: ReadonlyArray<{ readonly id: string; readonly translation: string }>;
+  readonly usage: CallUsage;
+}
+export type Ask = (prompt: TranslationPrompt) => Effect.Effect<TranslationReply, AiError.AiError>;
+
+/** A message the model never translated usably. The file keeps what it had. */
+export interface RejectedMessage {
+  readonly page: string;
+  readonly source: string;
+  readonly problem: string;
+}
+
+export interface TranslationRun {
+  readonly translated: number;
+  readonly rejected: ReadonlyArray<RejectedMessage>;
+  /** Why the run ended before the plan did. */
+  readonly stopped?: string;
+}
+
+const ATTEMPTS = 3;
+const CONCURRENCY = 4;
+
+/** Statuses where the provider may have finished, and charged, after the connection gave up. */
+const TIMEOUTS = new Set([408, 504, 524]);
+
+/** An error status means no completion, so no charge. A lost connection leaves that unknown. */
+const isRefused = ({ reason }: AiError.AiError): boolean => {
+  const status = "http" in reason ? reason.http?.response?.status : undefined;
+  return status !== undefined && status >= 400 && !TIMEOUTS.has(status);
+};
+
+/** The provider answered, but not with the object it was asked for. */
+const isUnreadable = ({ reason }: AiError.AiError): boolean =>
+  reason._tag === "StructuredOutputError" || reason._tag === "InvalidOutputError";
+
+const checkReply = (
+  pending: ReadonlyArray<PendingMessage>,
+  reply: TranslationReply,
+): {
+  readonly accepted: ReadonlyMap<string, string>;
+  readonly rejections: ReadonlyMap<string, Rejection>;
+} => {
+  const accepted = new Map<string, string>();
+  const rejections = new Map<string, Rejection>();
+  for (const [index, { id, source }] of pending.entries()) {
+    const answers = reply.translations.filter((answer) => answer.id === String(index + 1));
+    const translation = answers[0]?.translation.trim() ?? "";
+    const problem =
+      answers.length > 1
+        ? "the reply translated it twice"
+        : translation === ""
+          ? "the reply left it out"
+          : translationProblem(source, translation);
+    if (problem === undefined) accepted.set(id, translation);
+    else rejections.set(id, { translation, problem });
+  }
+  return { accepted, rejections };
+};
+
+export const runTranslations = Effect.fn("Translate.run")(function* (options: {
+  readonly batches: ReadonlyArray<TranslationBatch>;
+  readonly system: string;
+  readonly ask: Ask;
+  readonly ledger: Ledger;
+  /** Write accepted translations, by message id. Never runs twice at once. */
+  readonly save: (
+    messages: ReadonlyArray<PendingMessage>,
+    translations: ReadonlyMap<string, string>,
+  ) => Effect.Effect<void>;
+}) {
+  const { batches, system, ask, ledger, save } = options;
+  let translated = 0;
+  let stopped: string | undefined;
+  const rejected: Array<RejectedMessage> = [];
+  const saving = yield* Semaphore.make(1);
+
+  /** One call, or `undefined` when it does not fit under the limit. */
+  const call = (prompt: TranslationPrompt) =>
+    Effect.gen(function* () {
+      const bound = ledger.price === undefined ? 0 : costBound(prompt, ledger.price);
+      if (!ledger.allows(bound)) return undefined;
+      return yield* ask(prompt).pipe(
+        Effect.tap(({ usage }) => Effect.sync(() => ledger.record(usage, bound))),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!isRefused(error)) ledger.record(undefined, bound);
+          }),
+        ),
+      );
+    }).pipe(
+      Effect.retry({
+        while: (error) => error.isRetryable && !isUnreadable(error),
+        times: 2,
+        schedule: Schedule.exponential("1 second"),
+      }),
+    );
+
+  const translateBatch = Effect.fn("Translate.batch")(function* (batch: TranslationBatch) {
+    let pending = batch.messages;
+    let rejections: ReadonlyMap<string, Rejection> = new Map();
+    for (let attempt = 0; attempt < ATTEMPTS && pending.length > 0; attempt++) {
+      if (stopped !== undefined) return;
+      const result = yield* Effect.result(
+        call(translationPrompt(system, batch, pending, rejections)),
+      );
+      if (Result.isFailure(result)) {
+        const error = result.failure;
+        if (!isUnreadable(error)) {
+          stopped ??= error.message;
+          return;
+        }
+        const problem = "the reply was not the JSON it was asked for, or was cut short";
+        rejections = new Map(pending.map(({ id }) => [id, { translation: "", problem }]));
+        continue;
+      }
+      if (result.success === undefined) {
+        stopped ??= `The next call could pass the $${ledger.limit} limit.`;
+        return;
+      }
+      const checked = checkReply(pending, result.success);
+      if (checked.accepted.size > 0) yield* saving.withPermit(save(pending, checked.accepted));
+      translated += checked.accepted.size;
+      rejections = checked.rejections;
+      pending = pending.filter(({ id }) => rejections.has(id));
+    }
+    for (const { id, source } of pending)
+      rejected.push({
+        page: batch.page.path,
+        source,
+        problem: rejections.get(id)?.problem ?? "no reply",
+      });
+  });
+
+  // One at a time under a limit: calls in flight would each hold back their full bound.
+  yield* Effect.forEach(batches, translateBatch, {
+    concurrency: ledger.limit === undefined ? CONCURRENCY : 1,
+    discard: true,
+  });
+  return {
+    translated,
+    rejected,
+    ...(stopped === undefined ? {} : { stopped }),
+  } satisfies TranslationRun;
+});

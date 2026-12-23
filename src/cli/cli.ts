@@ -18,6 +18,7 @@ import { robotsCommand } from "./commands/robots";
 import { sitemapCommand } from "./commands/sitemap";
 import { staleCommand } from "./commands/stale";
 import { skillsCommand } from "./commands/skills";
+import { translateCommand } from "./commands/translate";
 
 /**
  * Root `pagegraph` command. Every subcommand reads the same SEO graph that render
@@ -65,5 +66,6 @@ export const cli = Command.make("pagegraph").pipe(
     skillsCommand,
     staleCommand,
     robotsCommand,
+    translateCommand,
   ]),
 );

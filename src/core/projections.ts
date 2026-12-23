@@ -59,6 +59,19 @@ const escapeXml = (value: string): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
 
+/** The robots value a page renders: its head's own, else its route's. */
+export const pageRobots = (node: SeoNode): string | undefined =>
+  node.head?.robots ?? node.policy.robots;
+
+/** Whether a robots value keeps a page out of search: `noindex`, or `none`, which implies it. */
+export function hasNoindex(robots: string | undefined): boolean {
+  const directives = robots?.toLowerCase().split(/[\s,]+/) ?? [];
+  return directives.includes("noindex") || directives.includes("none");
+}
+
+/** Whether a page declares, in its head or on its route, that search must leave it out. */
+export const isNoindex = (node: SeoNode): boolean => hasNoindex(pageRobots(node));
+
 /**
  * A node belongs in the sitemap when it declares a positive sitemap policy, is not
  * a redirect, is not robots-noindexed, and is not a param template (a route whose
@@ -66,7 +79,7 @@ const escapeXml = (value: string): string =>
  */
 export function isSitemapEligible(node: SeoNode): boolean {
   if (node.policy.redirectTo !== undefined) return false;
-  if (node.policy.robots?.includes("noindex")) return false;
+  if (isNoindex(node)) return false;
   if (!node.policy.sitemap) return false; // false or absent
   if (node.path.includes("$")) return false;
   return true;

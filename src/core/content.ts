@@ -18,11 +18,11 @@
 
 import type { Severity, Violation } from "./checks";
 import { globToRegExp } from "./checks";
-import type { SeoGraph, SeoNode } from "./graph";
+import type { SeoGraph } from "./graph";
 import { decodeEntities } from "./html-entities";
 import { inspectHtml } from "./inspect-html";
 import { normalizePath } from "./links";
-import { isSitemapEligible } from "./projections";
+import { hasNoindex, isNoindex, isSitemapEligible, pageRobots } from "./projections";
 
 export interface Heading {
   readonly level: number;
@@ -578,9 +578,6 @@ export type RenderedDocument =
     }
   | { readonly path: string; readonly ok: false; readonly error: string };
 
-const declaresNoindex = (node: SeoNode): boolean =>
-  node.policy.robots?.toLowerCase().includes("noindex") === true;
-
 /**
  * The declared pages a rendered check fetches: every sitemap-eligible page,
  * plus concrete pages that declare `noindex` so the rendered robots meta can be
@@ -592,7 +589,7 @@ export const renderedCheckTargets = (graph: SeoGraph): Array<string> =>
     .filter(
       (node) =>
         isSitemapEligible(node) ||
-        (declaresNoindex(node) && node.policy.redirectTo === undefined && !node.path.includes("$")),
+        (isNoindex(node) && node.policy.redirectTo === undefined && !node.path.includes("$")),
     )
     .map((node) => node.path);
 
@@ -679,7 +676,7 @@ export function checkRenderedContent(
     }
 
     const content = extractPageContent(document.html);
-    const renderedNoindex = content.robots?.toLowerCase().includes("noindex") === true;
+    const renderedNoindex = hasNoindex(content.robots);
     const indexable = isSitemapEligible(node);
 
     if (!indexable) {
@@ -688,7 +685,7 @@ export function checkRenderedContent(
           "rendered-robots-mismatch",
           "structural",
           document.path,
-          `Declared robots "${node.policy.robots}" but the rendered page has ${content.robots ? `robots "${content.robots}"` : "no robots meta"}.`,
+          `Declared robots "${pageRobots(node)}" but the rendered page has ${content.robots ? `robots "${content.robots}"` : "no robots meta"}.`,
           'Render the declared robots value in the page\'s <meta name="robots">.',
         );
       }

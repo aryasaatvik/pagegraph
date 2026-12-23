@@ -12,7 +12,7 @@ import type { SeoGraph, SeoNode } from "../core/graph";
 import type { LiveHeadReport } from "../core/inspect-html";
 import type { LinkCandidatePair, LinkClusterSummary } from "../core/link-candidates";
 import type { SimpleEdge } from "../core/links";
-import type { NodeReport } from "../core/projections";
+import { isNoindex, pageRobots, type NodeReport } from "../core/projections";
 
 /** Count of edges pointing *at* each node — 0 means nothing links to it. */
 const incomingCounts = (graph: SeoGraph): Map<string, number> => {
@@ -36,7 +36,7 @@ const nodeMarkers = (node: SeoNode): string => {
   if (node.source !== "route") markers.push(node.source);
   const sitemap = node.policy.sitemap;
   if (sitemap) markers.push(`sitemap:${sitemap.priority.toFixed(1)}`);
-  if (node.policy.robots?.includes("noindex")) markers.push("noindex");
+  if (isNoindex(node)) markers.push("noindex");
   if (node.policy.redirectTo) markers.push(`→ ${node.policy.redirectTo}`);
   return markers.join("  ");
 };
@@ -137,7 +137,8 @@ export const renderNodeReport = (report: NodeReport): string => {
     `  source      ${node.source}`,
     `  in sitemap  ${report.inSitemap ? "yes" : "no"}`,
   ];
-  if (node.policy.robots) lines.push(`  robots      ${node.policy.robots}`);
+  const robots = pageRobots(node);
+  if (robots) lines.push(`  robots      ${robots}`);
   if (node.policy.redirectTo) lines.push(`  redirect →  ${node.policy.redirectTo}`);
   if (node.policy.link) {
     lines.push(`  link.title  ${node.policy.link.title}`);

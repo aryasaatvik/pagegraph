@@ -45,8 +45,6 @@ export default defineConfig({
   server: {
     // The changelog page imports the package CHANGELOG.md from the repository root.
     fs: { allow: [".."] },
-    // The CLI evaluates only the pagegraph environment; CSS URL imports need their buildStart lifecycle.
-    perEnvironmentStartEndDuringDev: true,
   },
   // `fumadocs-mdx:collections/*` resolves to the generated .source/ files through tsconfig paths.
   resolve: { tsconfigPaths: true },

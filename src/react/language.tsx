@@ -50,7 +50,7 @@ export function useLanguageRuntime(): LanguageRuntime | undefined {
   return (router?.options.context as LanguageContext | undefined)?.pagegraph;
 }
 
-const defaultLanguage = (): string => import.meta.env?.PAGEGRAPH_LANGUAGE || "en";
+export const defaultLanguage = (): string => import.meta.env?.PAGEGRAPH_LANGUAGE || "en";
 
 /** The page's language, for `<html lang>` and `Intl` formatters. */
 export function useLanguage(): string {

@@ -17,7 +17,7 @@ import type { Facts } from "../markdown/facts";
 import { contentHash } from "../markdown/hash";
 import type { Register } from "../core/index";
 import type { SectionKind } from "../markdown/markdown";
-import { Plural, Var, pluralBranches, useLanguageRuntime } from "./language";
+import { Plural, Var, defaultLanguage, pluralBranches, useLanguageRuntime } from "./language";
 import type { PluralProps } from "./language";
 import { pluralText } from "../languages/format";
 
@@ -173,12 +173,12 @@ export function inlineTree(
     if (list && definition.kind !== "list") throw new Error(`Fact "${id}" is not a list`);
     return [{ fact: id, text: definition.text }];
   }
-  // Documents are captured on the server; a client build keeps none of this.
-  if (import.meta.env?.SSR !== false) {
+  // Documents are captured on the server, so a single-language client build drops this.
+  if (import.meta.env?.SSR !== false || import.meta.env?.PAGEGRAPH_LANGUAGE) {
     if (node.type === Var) return inlineTree(elementProps(node).children, options);
     if (node.type === Plural) {
       const props = node.props as unknown as PluralProps;
-      return [pluralText("en", props.value, pluralBranches(props))];
+      return [pluralText(defaultLanguage(), props.value, pluralBranches(props))];
     }
   }
   const tag = node.type;

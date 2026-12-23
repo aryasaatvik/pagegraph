@@ -85,6 +85,11 @@ export function languagesPlugin({ languages, graph, graphEnvironment }: Language
     if (options === undefined) throw new Error(`Unknown language module ${id}`);
     if (encoded === undefined) {
       const pages = languagePages(await graph(environment), language, options);
+      const { messages } = await readLocale(root, language);
+      if (!serving && environment !== "client" && Object.keys(messages).length === 0)
+        logger?.warn(
+          `[pagegraph] ${localePath(language)} has no messages yet. Prerendering records them; pass graph.prerenderPages to tanstackStart({ pages }).`,
+        );
       const entries = pages.map(
         (path) =>
           `  ${JSON.stringify(path)}: () => import(${JSON.stringify(`${LANGUAGES_ID}/${language}/${encodeURIComponent(path)}`)}),`,

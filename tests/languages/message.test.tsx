@@ -124,6 +124,18 @@ describe("copy that cannot be a message", () => {
     ]);
     expect(spanish(<Trademark />)).toBe("™");
   });
+
+  it("rejects two values with one name, which a translation could not tell apart", () => {
+    const pair = [
+      <Var key="a" name="n" children="1" />,
+      " of ",
+      <Var key="b" name="n" children="2" />,
+    ];
+    expect(read(pair).problems).toEqual([
+      'src/page.tsx:4: "n" names two values in one message; give each its own name',
+    ]);
+    expect(spanish(pair)).toBe("1 of 2");
+  });
 });
 
 function Trademark() {

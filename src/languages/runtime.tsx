@@ -46,6 +46,10 @@ function authored(children: ReactNode, onNumber?: () => void): Authored {
     variables: new Map(),
     plurals: new Map(),
   };
+  const requireOwnName = (name: string): void => {
+    if (slots.variables.has(name) || slots.plurals.has(name))
+      throw new Error(`"${name}" names two values in one message; give each its own name`);
+  };
   const read = (node: ReactNode): Array<MessageNode> => {
     if (node === undefined || node === null || typeof node === "boolean") return [];
     if (typeof node === "string") return [node];
@@ -65,11 +69,13 @@ function authored(children: ReactNode, onNumber?: () => void): Authored {
     if (type === Var) {
       const name = String(props.name);
       if (!/^\w+$/.test(name)) throw new Error(`Var name "${name}" must be letters or digits`);
+      requireOwnName(name);
       slots.variables.set(name, node);
       return [{ variable: name }];
     }
     if (type === Plural) {
       const plural = props as unknown as PluralProps;
+      requireOwnName(plural.name);
       slots.plurals.set(plural.name, plural);
       return [{ plural: plural.name, branches: pluralBranches(plural) }];
     }

@@ -8,7 +8,7 @@ import type { AnyRoute, AnyRouter, LocationRewrite } from "@tanstack/react-route
 
 import { matchLanguage, type LanguageMatch, type LanguageRuntime } from "../react/language";
 import { MESSAGE_KEY_LENGTH } from "./key";
-import { joinLanguage, pagePath, splitLanguage } from "./paths";
+import { joinLanguage, pagePath, routerBase, splitLanguage } from "./paths";
 import { translationRuntime } from "./runtime";
 
 /** What the server sends a translated page. English pages send nothing. */
@@ -67,9 +67,12 @@ export function bindLanguage(
 ): void {
   const isTranslated = (pathname: string): boolean => Object.hasOwn(pages, pagePath(pathname));
   const publicPath = (href: string): string => {
-    const [pathname = ""] = href.split(/[?#]/, 1);
+    const [path = ""] = href.split(/[?#]/, 1);
+    // Plain anchors write the router's base themselves.
+    const base = path.startsWith(`${routerBase()}/`) ? routerBase() : "";
+    const pathname = path.slice(base.length);
     return isTranslated(pathname)
-      ? joinLanguage(language, pathname) + href.slice(pathname.length)
+      ? base + joinLanguage(language, pathname) + href.slice(path.length)
       : href;
   };
   const runtime: RouterLanguage = {

@@ -215,8 +215,23 @@ const describeTwin = (headers: Headers, page: SeoNode): void => {
   headers.append("link", `<${urlPath(page.head?.canonicalPath ?? page.path)}>; rel="canonical"`);
   // Markdown has no robots meta tag, so the page's policy travels as a header. An indexable page's
   // twin names its canonical instead: `noindex` here would apply to the page's own URL.
-  if (!seoSite().indexable || /\b(noindex|none)\b/i.test(page.policy.robots ?? ""))
+  const robots = (page.policy.robots ?? "").toLowerCase().split(/[\s,]+/);
+  if (!seoSite().indexable || robots.includes("noindex") || robots.includes("none"))
     headers.set("x-robots-tag", "noindex");
+};
+
+/**
+ * Keep Markdown served at the page's own URL out of shared caches. Some CDNs ignore `Vary: Accept`:
+ * they may keep the HTML and the `.md` URL, but would hand this response to a browser.
+ */
+const keepPrivate = (headers: Headers): void => {
+  // Targeted fields such as `CDN-Cache-Control` override `Cache-Control` in the caches they name.
+  const targeted = [...headers.keys()].filter(
+    (name) => name.endsWith("cdn-cache-control") || name === "surrogate-control",
+  );
+  for (const name of targeted) headers.delete(name);
+  if (!headers.get("cache-control")?.includes("no-store"))
+    headers.set("cache-control", "private, no-cache");
 };
 
 /** Static files the deployment serves, such as a Cloudflare assets binding. */
@@ -226,9 +241,9 @@ export interface StaticAssets {
 
 export interface MarkdownOptions {
   /**
-   * The deployment's static files: `env.ASSETS` on Cloudflare. They are tried before the app, as
-   * the platform does for requests that skip the Worker. Without them a prerendered twin is out of
-   * reach, and the page answers with HTML.
+   * The deployment's static files: `env.ASSETS` on Cloudflare. They are tried before the app, so a
+   * missing file must be a 404 (not `not_found_handling: "single-page-application"`). Without them
+   * a prerendered twin is out of reach, and the page answers with HTML.
    */
   readonly assets?: StaticAssets | undefined;
 }
@@ -350,10 +365,7 @@ export function withMarkdown(
           describeTwin(headers, page);
           varyOnAccept(headers);
           headers.set("content-location", urlPath(twinPath(page.path)));
-          // Some CDNs ignore `Vary: Accept`. Shared caches may keep the HTML and the `.md` URL, but
-          // never Markdown under the page's URL, where a browser would get it.
-          if (!headers.get("cache-control")?.includes("no-store"))
-            headers.set("cache-control", "private, no-cache");
+          keepPrivate(headers);
         });
       if (twin.status >= 500) return respond(request, twin, varyOnAccept);
       hasTwin = false;

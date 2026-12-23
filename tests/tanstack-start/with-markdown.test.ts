@@ -15,7 +15,7 @@ const runtime = vi.hoisted(() => {
     graph: {
       nodes: [
         page("/"),
-        page("/pricing"),
+        page("/pricing", { policy: { kind: "page", robots: "max-image-preview:none" } }),
         page("/private", { policy: { kind: "page", robots: "noindex, follow" } }),
         page("/moved", { llms: undefined, policy: { kind: "page", redirectTo: "/pricing" } }),
         page("/lost", { llms: undefined }),
@@ -48,6 +48,7 @@ const app = vi.fn(async (request: Request): Promise<Response> => {
   if (pathname === "/pricing.md")
     return text(request.headers.has("cookie") ? "# Pricing for you" : "# Pricing", {
       "cache-control": "public, s-maxage=3600",
+      "cloudflare-cdn-cache-control": "max-age=3600",
     });
   if (pathname === "/index.md") return text("# Home");
   if (pathname === "/private.md") return text("# Private");
@@ -110,6 +111,7 @@ describe("a page with a twin", () => {
     const response = await get("/pricing.md", "text/html");
     expect(await response.text()).toBe("# Pricing");
     expect(response.headers.get("cache-control")).toBe("public, s-maxage=3600");
+    expect(response.headers.get("cloudflare-cdn-cache-control")).toBe("max-age=3600");
     expect(response.headers.get("vary")).toBeNull();
   });
 

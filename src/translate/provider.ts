@@ -73,6 +73,7 @@ export function openRouterTranslator(options: {
   const layer = OpenRouterLanguageModel.layer({
     model,
     config: {
+      strictJsonSchema: true,
       ...(parameters.includes("reasoning") ? { reasoning: { effort: "low" as const } } : {}),
       provider: {
         require_parameters: true,

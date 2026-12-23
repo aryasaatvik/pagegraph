@@ -98,11 +98,10 @@ export const runTranslations = Effect.fn("Translate.run")(function* (options: {
       if (!ledger.allows(bound)) return undefined;
       return yield* ask(prompt).pipe(
         Effect.tap(({ usage }) => Effect.sync(() => ledger.record(usage, bound))),
-        Effect.tapError((error) =>
-          Effect.sync(() => {
-            if (!isRefused(error)) ledger.record(undefined, bound);
-          }),
-        ),
+        Effect.tapError((error) => {
+          if (!isRefused(error)) ledger.record(undefined, bound);
+          return Effect.logWarning(error.message);
+        }),
       );
     }).pipe(
       Effect.retry({

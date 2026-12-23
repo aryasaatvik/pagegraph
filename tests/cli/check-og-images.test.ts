@@ -23,7 +23,7 @@ const project = (image?: string, policy = "", directory = "public"): string => {
       graph: { nodes: new Map([["/pricing", {
         path: "/pricing", kind: "page", source: "route",
         policy: { kind: "page", sitemap: { priority: 0.5, changeFrequency: "monthly" } },
-        head: { title: "Pricing"${image === undefined ? "" : `, image: { url: ${JSON.stringify(image)} }`} },
+        head: { title: "Pricing | Example"${image === undefined ? "" : `, image: { url: ${JSON.stringify(image)} }`} },
       }]]), edges: [] }, dispose: async () => {},
     }),
   };`,
@@ -72,7 +72,7 @@ describe("pagegraph check — OG images", () => {
             kind: "page",
             source: "route",
             policy: { kind: "page", sitemap: { priority: 0.5, changeFrequency: "monthly" } },
-            head: { title: "Pricing", image: { url: "https://example.com/missing.png" } },
+            head: { title: "Pricing | Example", image: { url: "https://example.com/missing.png" } },
           },
         ],
       ]),
@@ -119,7 +119,7 @@ describe("pagegraph check — OG images", () => {
               origin: "https://example.com",
               routeTree: { options: {}, children: [{ options: { path: "pricing", staticData: { seo: {
                 kind: "page", sitemap: { priority: 0.5, changeFrequency: "monthly" },
-                head: { title: "Pricing", image: { url: "http://[" } },
+                head: { title: "Pricing | Example", image: { url: "http://[" } },
               } } } }] },
             }),
             dispose: async () => {},

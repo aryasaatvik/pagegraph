@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
 
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -206,7 +206,7 @@ class ReplacementProgress {
   }
 
   finish(): void {
-    if (existsSync(dirname(this.#file))) rmSync(this.#file, { force: true });
+    rmSync(this.#file, { force: true });
   }
 }
 
@@ -281,20 +281,20 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
     });
     return { target, model, system, progress, plan };
   });
-  const calls = jobs.some(({ plan }) => plan.batches.length > 0);
 
-  // The provider client is large, so only a run that needs it loads it.
-  const provider = yield* Effect.promise(() => import("../../translate/provider"));
-  const models =
-    !calls && !flags.dryRun
-      ? new Map<string, TranslationModel>()
-      : yield* provider.fetchModels.pipe(
-          Effect.catch((error) =>
-            Effect.logWarning(`Could not read OpenRouter's model list: ${error.message}`).pipe(
-              Effect.as(undefined),
-            ),
-          ),
-        );
+  // The provider client is large, so only a run that has something to ask loads it.
+  const provider = jobs.some(({ plan }) => plan.batches.length > 0)
+    ? yield* Effect.promise(() => import("../../translate/provider"))
+    : undefined;
+  const models = yield* (
+    provider?.fetchModels.pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(`Could not read OpenRouter's model list: ${error.message}`).pipe(
+          Effect.as(undefined),
+        ),
+      ),
+    ) ?? Effect.succeed(undefined)
+  );
   const unlisted = jobs.find(
     ({ model, plan }) => plan.batches.length > 0 && models?.has(model) === false,
   );
@@ -319,9 +319,11 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
         calls: plan.batches.length,
         ...tokens,
         estimatedCost:
-          price === undefined
-            ? null
-            : tokens.inputTokens * price.input + tokens.outputTokens * price.output,
+          plan.batches.length === 0
+            ? 0
+            : price === undefined
+              ? null
+              : tokens.inputTokens * price.input + tokens.outputTokens * price.output,
       };
     });
     const costs = languages.map(({ estimatedCost }) => estimatedCost);
@@ -341,8 +343,8 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
         );
   }
 
-  const key = calls ? yield* apiKey("OPENROUTER_API_KEY").pipe(Effect.orDie) : Option.none();
-  if (calls && Option.isNone(key))
+  const key = yield* apiKey("OPENROUTER_API_KEY").pipe(Effect.orDie);
+  if (provider !== undefined && Option.isNone(key))
     return yield* new SeoCliError({
       message: "Set OPENROUTER_API_KEY to translate, or use --dry-run to see the cost.",
     });
@@ -354,7 +356,7 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
       message: `--max-cost needs the price of "${unpriced.model}", which OpenRouter's model list did not give.`,
     });
 
-  const total = { calls: 0, inputTokens: 0, outputTokens: 0, cost: 0, unreported: 0 };
+  const ledger = new Ledger(limit);
   const results: Array<LanguageResult & { readonly model: string }> = [];
   let stopped: string | undefined;
   for (const { target, model, system, progress, plan } of jobs) {
@@ -368,7 +370,6 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
           flags.replaceUnreviewed ? Effect.sync(() => progress.add(translations)) : Effect.void,
         ),
         Effect.tap(() => Effect.logInfo(`${language}: saved ${translations.size} translation(s)`)),
-        Effect.orDie,
       );
     if (plan.reused.length > 0)
       yield* save(
@@ -376,14 +377,14 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
         new Map(plan.reused.map(({ id, previous }) => [id, previous.translation])),
       );
     const info = models?.get(model) ?? { id: model, price: undefined, parameters: [] };
-    const ledger = new Ledger(info.price, limit === undefined ? undefined : limit - total.cost);
     const run =
-      stopped !== undefined || Option.isNone(key)
+      stopped !== undefined || provider === undefined || Option.isNone(key)
         ? { translated: 0, rejected: [] }
         : yield* runTranslations({
             language,
             batches: plan.batches,
             system,
+            price: info.price,
             ledger,
             save,
             ask: provider.openRouterTranslator({
@@ -394,7 +395,6 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
           });
     if ("stopped" in run) stopped ??= run.stopped;
     if (flags.replaceUnreviewed && stopped === undefined) progress.finish();
-    for (const name of Object.keys(total) as Array<keyof Usage>) total[name] += ledger.usage[name];
     const after = yield* cliOperation(() => readLocale(root, language));
     const gaps = localeGaps(after).filter((gap) => gap.pages.some((page) => pages.includes(page)));
     const unreviewed = gaps.filter(({ reason }) => reason === "unreviewed").length;
@@ -411,11 +411,16 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
   }
 
   yield* flags.json
-    ? printJson({ dryRun: false, usage: total, stopped: stopped ?? null, languages: results })
+    ? printJson({
+        dryRun: false,
+        usage: ledger.usage,
+        stopped: stopped ?? null,
+        languages: results,
+      })
     : printText(
         [
           ...results.map(renderResult),
-          renderUsage(total),
+          renderUsage(ledger.usage),
           ...(results.some(({ unreviewed }) => unreviewed > 0)
             ? ["Review them with pagegraph translate review."]
             : []),

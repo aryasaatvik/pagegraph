@@ -330,6 +330,23 @@ describe("pagegraph translate", { timeout: 60_000 }, () => {
     expect(result.json()).toMatchObject({ usage: { calls: 1, unreported: 1 } });
   });
 
+  it("holds one limit across languages", () => {
+    const config = join(root, "vite.config.ts");
+    const fr = 'default: "en", fr: { status: "draft", pages: ["/about"] },';
+    writeFileSync(config, readFileSync(config, "utf8").replace('default: "en",', fr));
+    writeFileSync(join(root, "pagegraph/locales/fr.json"), readFileSync(file(), "utf8"));
+    script({ cost: 0.05 });
+    const result = run(["translate", "--page", "/about", "--max-cost", "0.06", "--json"]);
+    expect(calls()).toHaveLength(1);
+    expect(result.json()).toMatchObject({
+      stopped: "The next call could pass the $0.06 limit.",
+      languages: [
+        { language: "fr", translated: 2 },
+        { language: "es", translated: 0 },
+      ],
+    });
+  });
+
   it("counts what the account's own provider key is charged", () => {
     script({ cost: 0, upstreamCost: 0.05 });
     const result = run(["translate", "--max-cost", "0.06", "--json"]);

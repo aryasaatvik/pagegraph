@@ -50,10 +50,7 @@ export function estimateTokens(
 export class Ledger {
   #usage = { calls: 0, inputTokens: 0, outputTokens: 0, cost: 0, unreported: 0 };
 
-  constructor(
-    readonly price: ModelPrice | undefined,
-    readonly limit: number | undefined,
-  ) {}
+  constructor(readonly limit: number | undefined) {}
 
   get usage(): Usage {
     return { ...this.#usage };

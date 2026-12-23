@@ -17,7 +17,7 @@ import {
   type Rejection,
   type TranslationPrompt,
 } from "./prompt";
-import { costBound, type CallUsage, type Ledger } from "./spend";
+import { costBound, type CallUsage, type Ledger, type ModelPrice } from "./spend";
 
 export interface TranslationReply {
   readonly translations: ReadonlyArray<{ readonly id: string; readonly translation: string }>;
@@ -100,19 +100,21 @@ const checkReply = (
   return { accepted, rejections };
 };
 
-export const runTranslations = Effect.fn("Translate.run")(function* (options: {
+export const runTranslations = Effect.fn("Translate.run")(function* <E>(options: {
   readonly language: string;
   readonly batches: ReadonlyArray<TranslationBatch>;
   readonly system: string;
   readonly ask: Ask;
+  /** What `ask` charges, when known. A limit needs it. */
+  readonly price: ModelPrice | undefined;
   readonly ledger: Ledger;
   /** Write accepted translations, by message id. Never runs twice at once. */
   readonly save: (
     messages: ReadonlyArray<PendingMessage>,
     translations: ReadonlyMap<string, string>,
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<void, E>;
 }) {
-  const { language, batches, system, ask, ledger, save } = options;
+  const { language, batches, system, ask, price, ledger, save } = options;
   let translated = 0;
   let stopped: string | undefined;
   const rejected: Array<RejectedMessage> = [];
@@ -121,7 +123,7 @@ export const runTranslations = Effect.fn("Translate.run")(function* (options: {
   /** One call, or `undefined` when it does not fit under the limit. */
   const call = (prompt: TranslationPrompt) =>
     Effect.gen(function* () {
-      const bound = ledger.price === undefined ? 0 : costBound(prompt, ledger.price);
+      const bound = price === undefined ? 0 : costBound(prompt, price);
       if (!ledger.allows(bound)) return undefined;
       return yield* ask(prompt).pipe(
         Effect.tap(({ usage }) => Effect.sync(() => ledger.record(usage, bound))),

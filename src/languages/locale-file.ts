@@ -39,22 +39,20 @@ export interface PageCopy {
   readonly problems: ReadonlyArray<string>;
 }
 
-/** Record which pages render each message. Keeps translations, including those no page uses now. */
+/**
+ * Record which pages render each message. Keeps translations, including those no page uses now.
+ * Entries keep their place and new ones follow, so the order copy renders in never makes a diff.
+ */
 export function updateLocale(locale: LocaleFile, pages: ReadonlyArray<PageCopy>): LocaleFile {
   const messages: Record<string, LocaleMessage> = {};
+  for (const [id, message] of Object.entries(locale.messages))
+    messages[id] = { ...message, pages: [] };
   for (const page of pages) {
     for (const { id, source } of page.messages) {
-      const current = messages[id];
-      messages[id] = {
-        source,
-        translation: locale.messages[id]?.translation ?? "",
-        reviewed: locale.messages[id]?.reviewed ?? false,
-        pages: [...(current?.pages ?? []), page.path],
-      };
+      const { translation = "", reviewed = false, pages: paths = [] } = messages[id] ?? {};
+      messages[id] = { source, translation, reviewed, pages: [...paths, page.path] };
     }
   }
-  for (const [id, message] of Object.entries(locale.messages))
-    messages[id] ??= { ...message, pages: [] };
   return { version: 1, messages };
 }
 

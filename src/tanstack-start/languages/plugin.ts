@@ -41,6 +41,11 @@ async function readLocale(root: string, language: string): Promise<LocaleFile> {
   }
 }
 
+const isReadOnly = (cause: unknown): boolean =>
+  cause instanceof Error &&
+  "code" in cause &&
+  (cause.code === "EROFS" || cause.code === "EACCES" || cause.code === "EPERM");
+
 const CopyCapture = Schema.fromJsonString(
   Schema.Struct({
     pages: Schema.Array(
@@ -145,8 +150,16 @@ export function languagesPlugin({ languages, graph, graphEnvironment }: Language
       );
       const file = localePath(language);
       if (encodeLocale(after) !== encodeLocale(before)) {
-        await mkdir(dirname(resolve(root, file)), { recursive: true });
-        await writeFile(resolve(root, file), encodeLocale(after));
+        try {
+          await mkdir(dirname(resolve(root, file)), { recursive: true });
+          await writeFile(resolve(root, file), encodeLocale(after));
+          logger?.info(`[pagegraph] Updated ${file}. Commit it.`);
+        } catch (cause) {
+          if (!isReadOnly(cause)) throw cause;
+          logger?.warn(
+            `[pagegraph] ${file} is out of date, and this checkout is read-only. Build in a writable checkout and commit the file.`,
+          );
+        }
       }
       const { missing, invalid } = localeGaps(after);
       if (missing.length > 0)

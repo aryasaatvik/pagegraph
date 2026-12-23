@@ -39,6 +39,14 @@ describe("a language file", () => {
     expect(decodeLocale(encodeLocale(updated))).toEqual(updated);
   });
 
+  it("does not change when the same copy renders in another order", () => {
+    const again = updateLocale(updated, [
+      { path: "/features", messages: [nav], problems: [] },
+      { path: "/pricing", messages: [message("New headline"), nav], problems: [] },
+    ]);
+    expect(encodeLocale(again)).toBe(encodeLocale(updated));
+  });
+
   it("gives a page only its own usable translations", () => {
     expect(pageMessages(updated, "/features")).toEqual({ [key("Pricing")]: "Precios" });
     expect(pageMessages(updated, "/pricing")).toEqual({ [key("Pricing")]: "Precios" });

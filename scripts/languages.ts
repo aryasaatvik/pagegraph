@@ -111,9 +111,9 @@ export const checkLanguages = async (tarball: string, directory: string): Promis
 
   const locale = "pagegraph/locales/es.json";
   const [committed, built] = await Promise.all(
-    [example, on].map(async (app) => JSON.parse(await readFile(path.join(app, locale), "utf8"))),
+    [example, on].map((app) => readFile(path.join(app, locale), "utf8")),
   );
-  if (JSON.stringify(committed) !== JSON.stringify(built))
+  if (committed !== built)
     throw new Error(`examples/languages/${locale} is stale; build the example and commit it`);
 
   for (const pathname of ["/pricing", "/features"]) {

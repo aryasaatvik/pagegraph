@@ -156,6 +156,16 @@ function factProps(node: ReactElement): { id: string; list?: boolean } {
   return { id: props.id, ...("list" in props && props.list === true ? { list: true } : {}) };
 }
 
+const isValue = (type: unknown): boolean => type === Var || type === Plural;
+const hasValue = (node: ReactNode): boolean =>
+  Array.isArray(node)
+    ? node.some(hasValue)
+    : isValidElement<InlineProps>(node) && (isValue(node.type) || hasValue(node.props.children));
+const valueNeedsLanguages = (): Error =>
+  new Error(
+    "messageText() reads <Var> and <Plural> only with pagegraph({ languages }). Set languages in vite.config.ts, or put the value in a string: messageText(`Hello, ${name}`).",
+  );
+
 /** Sanitize without executing components: identity is authored text, inline marks and fact ids. */
 export function inlineTree(
   node: ReactNode,
@@ -181,6 +191,7 @@ export function inlineTree(
       return [pluralText(defaultLanguage(), props.value, pluralBranches(props))];
     }
   }
+  if (import.meta.env?.DEV && isValue(node.type)) throw valueNeedsLanguages();
   const tag = node.type;
   if (tag !== "em" && tag !== "strong" && tag !== "a" && tag !== "code" && tag !== "br") {
     throw new Error(
@@ -227,6 +238,9 @@ export function messageText(
 ): string {
   const content =
     isValidElement<ChildrenProps>(node) && node.type === Title ? node.props.children : node;
+  // The browser build would fail here, so the server says so on the first render.
+  if (import.meta.env?.SSR && !import.meta.env.PAGEGRAPH_LANGUAGE && hasValue(content))
+    throw valueNeedsLanguages();
   const tree = inlineTree(content, options);
   return options.format === "markdown" ? inlineMarkdown(tree) : plainText(tree);
 }

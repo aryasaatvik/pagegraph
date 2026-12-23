@@ -10,7 +10,8 @@ import { decodeFacts, type Facts } from "../markdown/facts";
 
 import {
   createRunnableDevEnvironment,
-  isCSSRequest,
+  loadConfigFromFile,
+  mergeConfig,
   resolveConfig,
   type InlineConfig,
   type Plugin,
@@ -24,13 +25,13 @@ import type { PagegraphPluginApi } from "./plugin";
 
 const GRAPH_ENVIRONMENT = "pagegraph";
 
-const cliEnvironmentOverride = (command: "serve" | "build") =>
-  command === "build" ? { [GRAPH_ENVIRONMENT]: { isBundled: false } } : undefined;
-
 export interface EvaluateAppGraphOptions {
   /** Directory used to find the Vite config and as its default root. */
   readonly root: string;
-  /** Vite command to evaluate. Graph evaluation defaults to `serve`. */
+  /**
+   * Vite command the config file is told. Graph evaluation defaults to `serve`. Plugins resolve
+   * under `serve` either way, because loading a graph never builds the app.
+   */
   readonly command?: "serve" | "build" | undefined;
   /** The app's Vite config file. Defaults to Vite's lookup from `root`. */
   readonly configFile?: string | undefined;
@@ -42,57 +43,46 @@ export interface EvaluateAppGraphOptions {
 }
 
 /**
- * Resolve asset imports to root-relative URLs. A `build` evaluation runs build plugins in a dev
- * environment, where Vite's asset plugin reads `ModuleInfo.isEntry`, which that environment throws
- * on. Merged after the app's plugins, so an app's own `pre` asset loader still wins.
+ * Resolve the app's config to evaluate its graph, not to build it. The config file sees `command`,
+ * so origins and constants match the deployed site. Its plugins always resolve under `serve`: under
+ * `build` a plugin may clear its output or write to it (Cloudflare's does so in `configResolved`),
+ * and build plugins expect a bundler where the graph runs in a dev environment.
  */
-const assetUrls = (): Plugin => {
-  let isAsset: ResolvedConfig["assetsInclude"];
-  let root: string;
-  return {
-    name: "pagegraph:asset-urls",
-    enforce: "pre",
-    apply: "build",
-    configResolved(config) {
-      isAsset = config.assetsInclude;
-      root = config.root;
-    },
-    load: {
-      filter: { id: { exclude: [/^\0/, /[?&]raw\b/] } },
-      handler(id) {
-        const [file = id] = id.split("?");
-        if (!isAsset(file) && (!/[?&]url\b/.test(id) || isCSSRequest(file))) return;
-        const url = file.startsWith(`${root}/`) ? file.slice(root.length) : file;
-        return `export default ${JSON.stringify(url)};`;
-      },
-    },
-  };
-};
-
-/** Locate the config without overriding its authored root with an inline root. */
-const appConfig = (options: EvaluateAppGraphOptions): InlineConfig => ({
-  configFile:
+const resolveApp = async (
+  options: EvaluateAppGraphOptions,
+  command: "serve" | "build",
+  mode: string | undefined,
+): Promise<{ readonly config: ResolvedConfig; readonly api: PagegraphPluginApi }> => {
+  const configFile =
     options.configFile ??
     ["js", "mjs", "ts", "cjs", "mts", "cts"]
       .map((extension) => resolve(options.root, `vite.config.${extension}`))
-      .find(existsSync) ??
-    false,
-  logLevel: "error",
-  // Outside a dev server only the graph environment starts, and Vite otherwise runs `buildStart`
-  // for the client alone. Vite's own CSS plugin sets up its state there, and content plugins
-  // generate their sources.
-  server: { perEnvironmentStartEndDuringDev: true },
-  plugins: [
-    {
-      name: "pagegraph:loader-root",
-      enforce: "pre",
-      config(config) {
-        config.root ??= options.root;
-      },
-    },
-    assetUrls(),
-  ],
-});
+      .find(existsSync);
+  const loaded =
+    configFile === undefined
+      ? null
+      : await loadConfigFromFile(
+          { command, mode: mode ?? "development", isSsrBuild: false, isPreview: false },
+          configFile,
+          options.root,
+          "error",
+        );
+  const config = await resolveConfig(
+    mergeConfig(loaded?.config ?? {}, {
+      configFile: false,
+      // The authored root wins over the directory the config was found in.
+      root: loaded?.config.root ?? options.root,
+      logLevel: "error",
+      ...(mode === undefined ? {} : { mode }),
+      // Outside a dev server only the graph environment starts, and Vite otherwise runs
+      // `buildStart` for the client alone. Vite's own CSS plugin sets up its state there, and
+      // content plugins generate their sources.
+      server: { perEnvironmentStartEndDuringDev: true },
+    } satisfies InlineConfig),
+    "serve",
+  );
+  return { config, api: pluginApi(config.plugins, configFile) };
+};
 
 const pluginApi = (
   plugins: ReadonlyArray<Plugin>,
@@ -115,15 +105,8 @@ export async function loadPagegraphSettings(
 ): Promise<NonNullable<LoadedSeoGraph["pagegraph"]>> {
   const command = options.command ?? "build";
   return withCleanStdout(async () => {
-    const config = await resolveConfig(
-      {
-        ...appConfig(options),
-        mode: options.mode ?? "production",
-        environments: cliEnvironmentOverride(command),
-      },
-      command,
-    );
-    const settings = pluginApi(config.plugins, config.configFile).options;
+    const { config, api } = await resolveApp(options, command, options.mode ?? "production");
+    const settings = api.options;
     let facts: Facts = {};
     if (settings.facts !== undefined) {
       const environment = createRunnableDevEnvironment(GRAPH_ENVIRONMENT, config, { hot: false });
@@ -148,21 +131,13 @@ export async function loadPagegraphSettings(
 /**
  * Resolve the app's Vite config, evaluate the graph in its `pagegraph`
  * environment, and release it. The command defaults to `serve`; callers can
- * request `build` to match the deployed site configuration.
+ * have the config file see `build` to match the deployed site.
  */
 export async function evaluateAppGraph(
   options: EvaluateAppGraphOptions,
 ): Promise<AppGraph & { readonly pagegraph: NonNullable<LoadedSeoGraph["pagegraph"]> }> {
   const command = options.command ?? "serve";
-  const config = await resolveConfig(
-    {
-      ...appConfig(options),
-      mode: options.mode,
-      environments: cliEnvironmentOverride(command),
-    },
-    command,
-  );
-  const api = pluginApi(config.plugins, config.configFile);
+  const { config, api } = await resolveApp(options, command, options.mode);
   const environment = createRunnableDevEnvironment(GRAPH_ENVIRONMENT, config, { hot: false });
   await environment.init();
   try {

@@ -498,6 +498,74 @@ request reads the twins again.
 By default, the file includes up to 5 MB of page text and links to the remaining pages.
 Set `maxBytes` to change the limit.
 
+## Translated pages
+
+Serve pages in more languages from translations committed to your repository. English pages keep
+their URLs and `/pricing` in Spanish is `/es/pricing`. Languages are drafts for now: translated
+pages answer `noindex` and stay out of the sitemap, `llms.txt` and Markdown twins.
+
+```ts
+// vite.config.ts
+const graph = pagegraph({
+  origin: "https://example.com",
+  languages: {
+    default: "en",
+    es: { status: "draft", pages: ["/pricing", "/tools/*"] },
+  },
+});
+// tanstackStart({ server: { entry: "./server.ts" }, prerender: { enabled: true }, pages: graph.prerenderPages })
+
+// src/router.tsx
+import { localizeRouter } from "pagegraph/tanstack-start/languages";
+export const getRouter = () => localizeRouter(createRouter({ routeTree }));
+
+// src/server.ts
+import { withLanguages } from "pagegraph/tanstack-start/languages/server";
+export default withLanguages(handler);
+```
+
+With `withMarkdown`, keep `withLanguages` outside:
+`withLanguages(withMarkdown(handler, { assets: env.ASSETS }))`. Translated pages have no Markdown twin.
+
+`vite build` renders each listed page in English, records its messages in
+`pagegraph/locales/es.json` and names the ones without a translation. Fill in `translation` and
+build again. Keep placeholders such as `<0>…</0>` and `{name}`; you can reorder them. A missing or
+invalid translation shows English.
+
+```tsx
+import { Fact, Plural, T, useLanguage, useT, Var } from "pagegraph/react";
+
+function Plan({ user, icons, features }: PlanProps) {
+  const t = useT();
+  return (
+    <>
+      <img src="/plan.png" alt={t("{name}'s plan", { name: user.name })} />
+      <T>
+        <Var name="name">{user.name}</Var>, plans start at <Fact id="starter" />. You have{" "}
+        <Plural name="icons" value={icons} one="# icon" other="# icons" /> left.
+      </T>
+      {features.map((feature) => (
+        <li key={feature.id}>
+          <T>{feature.body}</T>
+        </li>
+      ))}
+    </>
+  );
+}
+```
+
+- Text in `<T>` and `<Title>`, `useT()` strings and the title, description and FAQs in
+  `staticData.seo.head` are translated. Strings held in variables work unchanged.
+- In a dynamic `head`, use `translator(match)("…")`. Use `useLanguage()` for `<html lang>` and
+  `Intl` formatters.
+- Wrap runtime values in `<Var>` or `<Plural>`. A bare number in `<T>` changes the message, and the
+  build warns about it.
+- The build only sees copy that renders. List the copy behind an inactive tab in `<ForAgents>` too.
+- `Link` stays in the language when its target is translated and otherwise loads the English page.
+  Use a plain `<a href="/pricing">` to change language.
+
+[`examples/languages`](./examples/languages) is a complete app.
+
 ## What runs where
 
 Every entry belongs to one place. Runtime entries use portable graph and document code with
@@ -511,6 +579,8 @@ load your app through Vite, parse routes natively, or drive Node I/O.
 | `pagegraph/tanstack-start/server`           | runtime (Start server routes)                   | `robotsTxt`, `sitemapXml`, `llmsTxt`, `llmsFullTxt`, `llmsSection`, `seoGraph`, `seoSite`                                                                                           | the `pagegraph()` plugin                                                |
 | `pagegraph/tanstack-start/markdown`         | runtime (Start server)                          | `withMarkdown`, `markdownPagePaths`                                                                                                                                                 | `react`, `react-dom`, `@tanstack/react-start`, `@tanstack/react-router` |
 | `pagegraph/tanstack-start/react`            | runtime                                         | capture-aware `Link`                                                                                                                                                                | `react`, `@tanstack/react-router`                                       |
+| `pagegraph/tanstack-start/languages`        | runtime (`src/router.tsx`)                      | `localizeRouter`                                                                                                                                                                    | `react`, `@tanstack/react-start`, `@tanstack/react-router`              |
+| `pagegraph/tanstack-start/languages/server` | runtime (Start server)                          | `withLanguages`                                                                                                                                                                     | `react`, `@tanstack/react-router`                                       |
 | `pagegraph/tanstack-start/prerender-worker` | non-deployed prerender Worker                   | compiled Start server                                                                                                                                                               | the `pagegraph()` plugin                                                |
 | `pagegraph/tanstack-start`                  | build (`vite.config.ts`, `pagegraph.config.ts`) | `pagegraph()` Vite plugin, `tanstackStartGraph`, `evaluateAppGraph`                                                                                                                 | `vite`                                                                  |
 | `pagegraph/config`                          | build (`pagegraph.config.ts`, CLI)              | `defineSeoConfig`, `loadPageHeads`                                                                                                                                                  | —                                                                       |

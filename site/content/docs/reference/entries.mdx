@@ -22,7 +22,7 @@ Every entry belongs to one place. Runtime entries use portable graph and documen
 | `pagegraph/claims`                          | build / CLI (Node or Bun)                       | `claimsInput`, `claimsFamily`, document resolution, committed claims checks                                                                                                         | `effect`                                                                |
 | `pagegraph/audit`                           | build / CLI (Node or Bun)                       | Audit services, scanner protocol, rules, and report schemas                                                                                                                         | `effect`                                                                |
 | `pagegraph/oxlint`                          | build (oxlint)                                  | `pagegraph` plugin: `no-bare-text`, `t-children`                                                                                                                                    | none                                                                    |
-| `pagegraph` bin                             | CLI (Bun)                                       | CLI over the same graph                                                                                                                                                             | bundled                                                                 |
+| `pagegraph` bin                             | CLI (Node or Bun)                               | CLI over the same graph                                                                                                                                                             | bundled                                                                 |
 
 ## Guarantees
 
@@ -32,6 +32,6 @@ The runtime entries have zero runtime dependencies beyond their listed peers. A 
 
 ## CLI runtime
 
-The CLI and the Vite plugin bundle PageGraph's Effect, so neither depends on the app's Effect version. The CLI also bundles the TypeSafe provider and Pi agent runtimes. It runs on [Bun](https://bun.sh) (`bunx pagegraph`). Every workflow runs in-process on Pi 1.0.4. Improve workflows use guarded repository edit tools, and research and dry-run actions expose only read tools. Every workflow failure after run creation writes `failure.json` with its stage, agent messages and cause chain.
+The CLI and the Vite plugin bundle PageGraph's Effect, so neither depends on the app's Effect version. The CLI also bundles the TypeSafe provider and Pi agent runtimes. It runs on Node (`^22.19.0 || >=24`) and [Bun](https://bun.sh). Every workflow runs in-process on Pi 1.0.4. Improve workflows use guarded repository edit tools, and research and dry-run actions expose only read tools. Every workflow failure after run creation writes `failure.json` with its stage, agent messages and cause chain.
 
 `vite` stays a peer, because graph commands load your app through Vite at runtime. `lighthouse` is only needed by `pagegraph audit`. Importing `pagegraph/audit` or `pagegraph/claims` needs `effect@^4.0.6`; no other entry does.

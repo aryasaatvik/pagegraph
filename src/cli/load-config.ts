@@ -5,9 +5,8 @@
  * seam is a `pagegraph.config.ts` at the app root, found by walking up from the working
  * directory — so `bun run pagegraph check` works from anywhere inside the app.
  *
- * The config is a TypeScript module the CLI imports directly, which is one of the
- * reasons the `bin` runs under Bun (the other being the synchronous fd-1 flush in
- * `main.ts`).
+ * The config is a TypeScript module the CLI imports directly. Bun transpiles it; Node strips its
+ * types, with the resolution `node.ts` adds.
  */
 
 import { existsSync } from "node:fs";

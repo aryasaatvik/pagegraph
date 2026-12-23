@@ -459,7 +459,7 @@ load your app through Vite, parse routes natively, or drive Node I/O.
 | `pagegraph/claims`                          | build / CLI (Node or Bun)                       | `claimsInput`, `claimsFamily`, document resolution, committed claims checks                                                                                                         | `effect`                                                                |
 | `pagegraph/audit`                           | build / CLI (Node or Bun)                       | Audit services, scanner protocol, rules, and report schemas                                                                                                                         | `effect`                                                                |
 | `pagegraph/oxlint`                          | build (oxlint)                                  | `pagegraph` plugin: `no-bare-text`, `t-children`                                                                                                                                    | —                                                                       |
-| `pagegraph` bin                             | CLI (Bun)                                       | CLI over the same graph                                                                                                                                                             | bundled                                                                 |
+| `pagegraph` bin                             | CLI (Node or Bun)                               | CLI over the same graph                                                                                                                                                             | bundled                                                                 |
 
 Build entries resolve to a stub under the `workerd`, `worker`, and `browser` export conditions.
 A Worker or browser bundle that reaches one fails at import with an error naming the entry,
@@ -467,11 +467,11 @@ instead of crashing on a native binding when a request first runs the code. The 
 have **zero runtime dependencies** beyond their listed peers; a test pins each entry's import
 graph.
 
-![What runs where: runtime entries such as pagegraph, pagegraph/react, and the TanStack Start server, Markdown, and React adapters beside build and CLI entries such as the Vite plugin, config, claims, audit, oxlint, and the Bun CLI](media/exports/what-runs-where.png)
+![What runs where: runtime entries such as pagegraph, pagegraph/react, and the TanStack Start server, Markdown, and React adapters beside build and CLI entries such as the Vite plugin, config, claims, audit, oxlint, and the CLI](media/exports/what-runs-where.png)
 
 The CLI and the Vite plugin **bundle PageGraph's Effect**, so neither depends on the app's Effect
 version; the CLI also bundles the TypeSafe provider and Pi agent runtimes. It runs on
-[Bun](https://bun.sh) (`bunx pagegraph`). Every workflow runs in-process on Pi 1.0.4. Improve workflows use guarded repository edit tools;
+Node (`^22.19.0 || >=24`) and [Bun](https://bun.sh). Every workflow runs in-process on Pi 1.0.4. Improve workflows use guarded repository edit tools;
 research and dry-run actions expose only read tools. Every workflow failure after run creation
 writes `failure.json` with its stage, agent messages, and cause chain. `vite` stays a peer — graph commands load your app through Vite at
 runtime — and `lighthouse` is only needed by `pagegraph audit`. Importing `pagegraph/audit` or

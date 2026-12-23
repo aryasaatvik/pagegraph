@@ -34,44 +34,50 @@ pagegraph sitemap               # print sitemap.xml
 pagegraph robots                # print robots.txt
 ```
 
-| Command                          | What it does                                                                 |
-| -------------------------------- | ---------------------------------------------------------------------------- |
-| `check`                          | Runs every rule on the declared graph; exits 1 on structural violations      |
-| `check --site <url>`             | Also checks the server-rendered HTML of every declared page                  |
-| `stale`                          | Lists sitemap-eligible pages past the freshness policy, oldest first         |
-| `graph`                          | Prints the graph as a tree, or with `--format mermaid` or `json`             |
-| `inspect <path>`                 | Shows one node: policy, sitemap status, incoming and outgoing edges          |
-| `inspect <url> --live`           | Fetches a deployed page and validates its rendered `<head>`                  |
-| `links verify <url>`             | Crawls served HTML for depth, orphans and the declared-vs-rendered link diff |
-| `links candidates`               | Proposes contextual links from the declared graph                            |
-| `sitemap`                        | Prints `sitemap.xml`                                                         |
-| `robots`                         | Prints `robots.txt`                                                          |
-| `apply <run-id>`                 | Applies the recorded edits of a dry run                                      |
-| `diff <before> <after>`          | Compares two audit reports by semantic SEO outcome                           |
-| `audit <url...>`                 | Audits any website without `pagegraph.config.ts`                             |
-| `init`                           | Scaffolds the shared agent preset under `.pagegraph/agent`                   |
-| `claims check`                   | Asks for missing claims answers and replays committed ones                   |
-| `claims prune`                   | Deletes committed claims answers that no recorded environment uses           |
-| `translate`                      | Fills missing and changed translations with a model, for review              |
-| `translate review`               | Lists unreviewed translations; `--approve <code>` approves that list         |
-| `translate prune`                | Removes translations no page uses                                            |
-| `markdown show`, `find`, `lock`  | Inspects captured Markdown documents and maintains `markdown.lock.json`      |
-| `skills list`, `skills get core` | Prints the bundled TanStack Start integration skill                          |
+| Command                          | What it does                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------- |
+| `check`                          | Runs every rule on the declared graph; exits 1 on structural violations       |
+| `check --site <url>`             | Also checks the server-rendered HTML of every declared page                   |
+| `stale`                          | Lists sitemap-eligible pages past the freshness policy, oldest first          |
+| `graph`                          | Prints the graph as a tree, or with `--format mermaid` or `json`              |
+| `inspect <path>`                 | Shows one node: policy, sitemap status, incoming and outgoing edges           |
+| `inspect <url> --live`           | Fetches a deployed page and validates its rendered `<head>`                   |
+| `links verify <url>`             | Crawls served HTML for depth, orphans and the declared-vs-rendered link diff  |
+| `links candidates`               | Proposes contextual links from the declared graph                             |
+| `sitemap`                        | Prints `sitemap.xml`                                                          |
+| `robots`                         | Prints `robots.txt`                                                           |
+| `apply <run-id>`                 | Applies the recorded edits of a dry run                                       |
+| `diff <before> <after>`          | Compares two audit reports by semantic SEO outcome                            |
+| `audit <url...>`                 | Audits any website without `pagegraph.config.ts`                              |
+| `init`                           | Scaffolds the shared agent preset under `.pagegraph/agent`                    |
+| `claims check`                   | Asks for missing claims answers and replays committed ones                    |
+| `claims prune`                   | Deletes committed claims answers that no recorded environment uses            |
+| `translate`                      | Uses a model to translate missing and changed copy for review                 |
+| `translate review`               | Lists unreviewed translations or approves a list with `--approve <code>`      |
+| `translate prune`                | Removes unused translations and, across all languages, unused meaning answers |
+| `markdown show`, `find`, `lock`  | Inspects captured Markdown documents and maintains `markdown.lock.json`       |
+| `skills list`, `skills get core` | Prints the bundled TanStack Start integration skill                           |
 
 ### Translate
 
-`translate` needs `OPENROUTER_API_KEY`, except with `--dry-run`. `translate` and `translate review` take repeatable `--language` and `--page` options. `--page` matches English paths and globs.
+Run `vite build` first to record the messages in `pagegraph/locales/<language>.json`. Use `pagegraph translate --dry-run` to estimate the cost without a key. Set `OPENROUTER_API_KEY` for model calls.
 
-| Option                              | Effect                                                                       |
-| ----------------------------------- | ---------------------------------------------------------------------------- |
-| `translate --dry-run`               | Prints messages, words and estimated cost                                    |
-| `translate --max-cost <usd>`        | Stops before a call that could take the total past this amount               |
-| `translate --replace-unreviewed`    | Also translates again what no one has reviewed; never a reviewed translation |
-| `translate --model <id>`            | Uses another OpenRouter model than `anthropic/claude-sonnet-5.6`             |
-| `translate review --meaning`        | Marks translations that may not mean what the English says                   |
-| `translate review --approve <code>` | Approves the list that printed the code, if none of it changed since         |
+To limit `translate` or `translate review` to specific languages or pages, repeat `--language` or `--page` as needed. Use English paths or globs for `--page`.
 
-A translation that breaks a placeholder or lacks a plural form is asked for twice more, then left empty and reported with exit code 1. `--meaning` commits its answers under `.pagegraph/decisions/meaning/`, so it asks about each translation once.
+| Option                              | Effect                                                                            |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `translate --dry-run`               | Prints messages, words and estimated cost                                         |
+| `translate --max-cost <usd>`        | Stops before a call that could take the total past this amount                    |
+| `translate --replace-unreviewed`    | Retranslates unreviewed messages and leaves reviewed translations intact          |
+| `translate --model <id>`            | Overrides the language's OpenRouter model (default `anthropic/claude-sonnet-5.6`) |
+| `translate review --meaning`        | Flags possible changes in meaning for a reviewer                                  |
+| `translate review --approve <code>` | Approves the entire list for that code if the list is unchanged                   |
+
+If a reply breaks a placeholder or omits a plural form, PageGraph retries twice. If both retries fail, it reports the message and exits with code 1. An empty translation stays empty. A failed replacement leaves the existing text intact.
+
+Run `pagegraph translate review` to compare unreviewed translations with the English. Repeat the command with the same filters and `--approve <code>` using the printed code. This copies each `translation` into `reviewed`. Editing either field ends approval if the values differ.
+
+The optional `--meaning` check only suggests which translations to inspect first. It approves nothing and blocks nothing. Its accuracy was measured only on Spanish. Commit the answers in `.pagegraph/decisions/meaning/` so later runs can reuse them for unchanged translations.
 
 ## Workflow commands
 

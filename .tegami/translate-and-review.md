@@ -6,13 +6,19 @@ packages:
 
 ### Translate and review pages
 
-`pagegraph translate` fills missing and changed translations with a model through OpenRouter. Use
-`--dry-run` for the cost and `--max-cost` to limit spending. Set a style and glossary for each
-language in `languages.es.translate`.
+Run `pagegraph translate --dry-run` to estimate the cost of translating missing and changed copy.
+Set `OPENROUTER_API_KEY` and run `pagegraph translate` to use a model through OpenRouter.
+Limit spending with `--max-cost`. Set a style and glossary per language. For Spanish, use
+`languages.es.translate`.
 
-`pagegraph translate review` lists translations beside their English and approves the ones it
-listed. `--meaning` marks those that may not mean what the English says.
+Compare each translation with the English using `pagegraph translate review`. Add `--meaning` to
+flag possible changes in meaning for closer review. This check approves nothing and blocks
+nothing. Its accuracy was measured only on Spanish.
 
-Live builds and `pagegraph check` now also fail when the English changed since it was translated or
-when no one approved the translation. A message's `reviewed` field holds the approved translation, so
-editing either ends the approval. `pagegraph translate prune` removes translations no page uses.
+To approve the list, repeat the review command with `--approve` and the printed code.
+Approval copies `translation` into `reviewed`. If you edit either field so the texts differ,
+the translation needs review again.
+
+A translation is stale when the English has changed. On live pages, stale or unreviewed
+translations cause both the build and `pagegraph check` to fail. Run `pagegraph translate prune` to remove
+translations that no page uses.

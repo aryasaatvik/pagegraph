@@ -1,0 +1,185 @@
+import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
+import { promisify } from "node:util";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { decodeLocale, encodeLocale } from "../../src/languages/locale-file";
+
+const exec = promisify(execFile);
+const packageRoot = resolve(import.meta.dirname, "../..");
+let root: string;
+let output: string;
+let preview: ChildProcess | undefined;
+let origin: string;
+
+const translations: Record<string, string> = {
+  Plans: "Planes",
+  "What plans cost.": "Lo que cuestan los planes.",
+  "Hello, {name}. You have {count, plural, one {# icon} other {# icons}}.":
+    "Hola, {name}. Tienes {count, plural, one {# icono} other {# iconos}}.",
+  "Broken {name}": "Roto",
+};
+
+const page = `import { createFileRoute } from "@tanstack/react-router";
+import { DocumentProvider, Plural, Section, T, Title, Var, translator } from "pagegraph/react";
+
+export const Route = createFileRoute("/plans")({
+  staticData: { markdown: "rendered", seo: { kind: "page", sitemap: { priority: 1, changeFrequency: "weekly" }, head: { title: "Plans", description: "What plans cost." } } },
+  head: ({ match }) => {
+    const t = translator(match);
+    return { meta: [{ title: t("Plans") }, { name: "description", content: t("What plans cost.") }] };
+  },
+  component: () => (
+    <DocumentProvider>
+      <Section kind="hero" id="hero">
+        <h1><Title>Plans</Title></h1>
+        <p id="hello"><T>Hello, <Var name="name">Ada</Var>. You have <Plural name="count" value={2} one="# icon" other="# icons" />.</T></p>
+        <p id="broken"><T>Broken <Var name="name">Ada</Var></T></p>
+        <p id="missing"><T>Not translated yet</T></p>
+      </Section>
+    </DocumentProvider>
+  ),
+});
+`;
+
+const node = async (): Promise<string> => {
+  // `bun --bun vitest` puts a Bun-backed `node` first on PATH.
+  for (const directory of (process.env.PATH ?? "").split(":")) {
+    const candidate = join(directory, "node");
+    const probe = await exec(candidate, ["-p", "Boolean(process.versions.bun)"]).catch(() => null);
+    if (probe?.stdout.trim() === "false") return candidate;
+  }
+  throw new Error("The Cloudflare Start build needs a Node executable on PATH");
+};
+
+const edit = async (file: string, change: (source: string) => string): Promise<void> => {
+  const path = join(root, file);
+  const before = await readFile(path, "utf8");
+  const after = change(before);
+  if (after === before) throw new Error(`The fixture edit to ${file} changed nothing`);
+  await writeFile(path, after);
+};
+
+const build = async (): Promise<string> => {
+  const { stdout, stderr } = await exec(
+    await node(),
+    [join(packageRoot, "node_modules/vite/bin/vite.js"), "build"],
+    {
+      cwd: root,
+      env: { ...process.env, NODE_ENV: "production", CI: "1" },
+      maxBuffer: 5_000_000,
+      timeout: 90_000,
+    },
+  );
+  return stdout + stderr;
+};
+
+beforeAll(async () => {
+  await exec("bun", ["run", "build"], { cwd: packageRoot, maxBuffer: 5_000_000 });
+  root = await mkdtemp(join(packageRoot, "tests/.markdown-start-"));
+  await cp(join(packageRoot, "tests/fixtures/markdown-start-app"), root, {
+    recursive: true,
+    filter: (file) =>
+      !["dist", ".wrangler", "node_modules", "routeTree.gen.ts"].includes(basename(file)),
+  });
+  await mkdir(join(root, "node_modules"));
+  await symlink(packageRoot, join(root, "node_modules/pagegraph"), "dir");
+  await writeFile(join(root, "src/routes/plans.tsx"), page);
+  await edit("vite.config.ts", (source) =>
+    source.replace(
+      'facts: "src/facts.ts",',
+      'facts: "src/facts.ts",\n  languages: { default: "en", es: { status: "draft", pages: ["/plans"] } },',
+    ),
+  );
+  await edit("src/router.tsx", (source) =>
+    source
+      .replace(
+        "import { routeTree }",
+        'import { localizeRouter } from "pagegraph/tanstack-start/languages";\n\nimport { routeTree }',
+      )
+      .replace("createRouter({ routeTree })", "localizeRouter(createRouter({ routeTree }))"),
+  );
+  await edit("src/server.ts", (source) =>
+    source
+      .replace(
+        "export default {\n  async fetch(request: Request) {",
+        'import { withLanguages } from "pagegraph/tanstack-start/languages/server";\n\nexport default {\n  fetch: withLanguages(async (request: Request) => {',
+      )
+      .replace(/ {2}\},\n\};\n$/, "  }),\n};\n"),
+  );
+
+  // The first build writes the language file; the author fills it in and builds again.
+  await build();
+  const file = join(root, "pagegraph/locales/es.json");
+  const locale = decodeLocale(await readFile(file, "utf8"));
+  await writeFile(
+    file,
+    encodeLocale({
+      ...locale,
+      messages: Object.fromEntries(
+        Object.entries(locale.messages).map(([id, message]) => [
+          id,
+          { ...message, translation: translations[message.source] ?? "" },
+        ]),
+      ),
+    }),
+  );
+  output = await build();
+
+  preview = spawn(await node(), [join(root, "serve.mjs"), "preview"], {
+    cwd: root,
+    env: { ...process.env, NODE_ENV: "production", TSS_PRERENDERING: undefined },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  origin = await new Promise((resolve, reject) => {
+    preview?.on("exit", (code) => reject(new Error(`Preview exited ${code}`)));
+    preview?.stdout?.on("data", (chunk: Buffer) => {
+      const url = /PAGEGRAPH_FIXTURE_ORIGIN=(\S+?)\/?\s/.exec(chunk.toString())?.[1];
+      if (url !== undefined) resolve(url);
+    });
+  });
+}, 240_000);
+
+afterAll(async () => {
+  if (preview !== undefined && preview.exitCode === null) {
+    const exited = new Promise((resolve) => preview?.once("exit", resolve));
+    preview.kill("SIGTERM");
+    await exited;
+  }
+  if (root !== undefined) await rm(root, { recursive: true, force: true });
+});
+
+describe("languages in a real Start Worker build", () => {
+  it("serves a translated page and shows English for missing and invalid messages", async () => {
+    const response = await fetch(`${origin}/es/plans`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
+    const html = (await response.text()).replaceAll("<!-- -->", "");
+    expect(html).toContain("<title>Planes</title>");
+    // The page builds its own head, so the root adds the draft's policy.
+    expect(html).toContain('<meta name="robots" content="noindex"/>');
+    expect(html).toContain('<p id="hello">Hola, Ada. Tienes 2 iconos.</p>');
+    expect(html).toContain('<p id="broken">Broken Ada</p>');
+    expect(html).toContain('<p id="missing">Not translated yet</p>');
+  });
+
+  it("tells the author what is missing and what is broken", () => {
+    expect(output).toContain("pagegraph/locales/es.json");
+    expect(output).toContain('"Not translated yet" (/plans)');
+    expect(output).toContain('"Broken {name}" shows English because its translation is invalid');
+  });
+
+  it("keeps drafts out of English pages, Markdown twins and llms.txt", async () => {
+    const html = await fetch(`${origin}/plans`).then((response) => response.text());
+    expect(html).toContain("Hello, ");
+    expect(html).not.toMatch(/Planes|Hola|noindex/);
+    const twin = await readFile(join(root, "dist/client/plans.md"), "utf8");
+    expect(twin).toContain("Hello, Ada. You have 2 icons.");
+    expect(await readFile(join(root, "dist/client/llms.txt"), "utf8")).not.toContain("/es/");
+    const untranslated = await fetch(`${origin}/es/plain`, { redirect: "manual" });
+    expect(untranslated.headers.get("location")).toBe("/plain");
+    expect((await fetch(`${origin}/__pagegraph/languages.json`)).status).toBe(404);
+  });
+});

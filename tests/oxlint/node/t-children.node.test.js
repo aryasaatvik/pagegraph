@@ -23,6 +23,9 @@ tester.run("t-children", tChildren, {
     {
       code: `import * as Copy from "pagegraph/react"; const x = <Copy.T>Plain<em>soft</em><Copy.Fact id="f"/></Copy.T>;`,
     },
+    {
+      code: `import { T, Var, Plural } from "pagegraph/react"; const x = <T><Var name="n">{n}</Var> <Plural name="n" value={n} one="icon" other="icons"/></T>;`,
+    },
     { code: `import { T } from "pagegraph/react"; const x = <div><em>outside T</em></div>;` },
     { code: `import type { T } from "pagegraph/react"; const x = <T><div>type-only</div></T>;` },
   ],

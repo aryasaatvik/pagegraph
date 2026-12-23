@@ -217,12 +217,3 @@ export const checkBrowser = async (directory: string, mode: "preview" | "dev"): 
     await server.stop();
   }
 };
-
-if (import.meta.main) {
-  const [directory] = process.argv.slice(2);
-  if (directory === undefined)
-    throw new Error("Usage: bun scripts/languages-browser.ts <built example>");
-  await checkBrowser(path.resolve(directory), "preview");
-  await checkBrowser(path.resolve(directory), "dev");
-  console.log("ok");
-}

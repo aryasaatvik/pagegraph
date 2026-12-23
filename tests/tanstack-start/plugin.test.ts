@@ -51,6 +51,30 @@ describe("evaluateAppGraph", () => {
     }
   });
 
+  it("lets crawlers read a preview's noindex when asked, without listing a sitemap", async () => {
+    await withFixtureCopy(
+      (root) => {
+        const config = join(root, "vite.config.ts");
+        writeFileSync(
+          config,
+          readFileSync(config, "utf8").replace(
+            'robots: { disallow: ["/app"],',
+            'robots: { disallow: ["/app"], crawlWhenNotIndexable: true,',
+          ),
+        );
+      },
+      async (root) => {
+        const robots = async (command: "serve" | "build") => {
+          const { graph, site } = await tanstackStartGraph({ root, command })();
+          return renderRobots(graph, { ...site, ...site.robots });
+        };
+        expect(await robots("serve")).toBe("User-agent: *\nAllow: /\nDisallow: /app\n");
+        // An indexable build is unaffected.
+        expect(await robots("build")).toContain("Sitemap: https://example.com/sitemap.xml");
+      },
+    );
+  });
+
   it("uses built site identity and defaults indexability to true when omitted", async () => {
     await withFixtureCopy(
       (root) => {

@@ -19,7 +19,6 @@ import {
   type SeoGraph,
   type SeoRouteNode,
 } from "../core/graph";
-import type { RobotsConfig } from "../core/projections";
 import type { SiteRuntime } from "../config/graph-loader";
 import {
   deriveRouteConfig,
@@ -30,7 +29,7 @@ import { scanRoutes, type ScannedRoutes } from "./routes";
 import { decodeFacts, type Facts } from "../markdown/facts";
 
 /** The robots.txt policy a build serves; `origin` and indexability come from {@link SiteRuntime}. */
-export type RobotsPolicy = Pick<RobotsConfig, "disallow" | "contentSignal" | "directives">;
+export type RobotsPolicy = SiteRuntime["robots"];
 
 /** The graph and the site runtime one evaluation produces. */
 export interface AppGraph {
@@ -49,7 +48,8 @@ export interface PagegraphOptions {
   readonly ogImage?: OgImageResolver | undefined;
   /**
    * Whether this build's host may be indexed. A non-indexable build serves a
-   * disallow-all robots.txt with no Sitemap line. Defaults to `true`.
+   * disallow-all robots.txt with no Sitemap line; see `robots.crawlWhenNotIndexable`.
+   * Defaults to `true`.
    */
   readonly indexable?: boolean | undefined;
   readonly robots?:
@@ -60,6 +60,11 @@ export interface PagegraphOptions {
         readonly contentSignal?: string | undefined;
         /** Extra lines in the `User-agent: *` group on an indexable host. */
         readonly directives?: ReadonlyArray<string> | undefined;
+        /**
+         * On a non-indexable host, allow crawling so its `noindex` can be read. The app must send
+         * that `noindex` itself. Defaults to disallowing everything.
+         */
+        readonly crawlWhenNotIndexable?: boolean | undefined;
       }
     | undefined;
   /**
@@ -228,6 +233,7 @@ export async function evaluateGraph(runner: GraphModuleRunner, plan: GraphPlan):
       disallow: [...new Set([...exclusions, ...(options.robots?.disallow ?? [])])].sort(),
       contentSignal: options.robots?.contentSignal,
       directives: options.robots?.directives,
+      crawlWhenNotIndexable: options.robots?.crawlWhenNotIndexable,
     },
   };
   let facts: Facts | undefined;

@@ -94,7 +94,7 @@ const deployment = (
   };
 };
 
-/** `GET /robots.txt`: the robots policy on an indexable host, disallow-all otherwise. */
+/** `GET /robots.txt`: the robots policy; by default disallow-all on a non-indexable host. */
 export const robotsTxt: CrawlerFile = (input?: RuntimeSite | HandlerContext) => {
   const site = seoSite();
   const { origin = site.origin, indexable } = deployment(input);

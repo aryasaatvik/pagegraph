@@ -30,6 +30,12 @@ export interface RobotsConfig extends ProjectionConfig {
    */
   directives?: ReadonlyArray<string> | undefined;
   /**
+   * Let crawlers fetch a host that is not indexable, so they can read its `noindex`. The host must
+   * send one itself, as an `X-Robots-Tag` header or a robots meta; without it, it can be indexed.
+   * The file lists no sitemap and keeps `disallow`. Defaults to disallowing everything.
+   */
+  crawlWhenNotIndexable?: boolean | undefined;
+  /**
    * Last-mile override: receives the rendered robots.txt and returns the file
    * to emit. Runs for indexable and preview hosts. Use when you need to wrap
    * or replace the default body rather than add group lines.
@@ -173,8 +179,8 @@ const groupLines = (cfg: RobotsConfig): Array<string> => {
 };
 
 /**
- * Render robots.txt. A non-indexable host (previews) gets a disallow-all
- * with no Sitemap line; an indexable host disallows exactly the prefixes the caller
+ * Render robots.txt. A non-indexable host (previews) gets a disallow-all, or
+ * with `crawlWhenNotIndexable` an open file, and never a Sitemap line; an indexable host disallows exactly the prefixes the caller
  * passes. Pages that declare `robots: noindex` are intentionally NOT added as
  * Disallow entries — a Disallow would stop crawlers reaching the page to read its
  * `noindex, follow` meta, so the graph's per-node robots policy never feeds this
@@ -186,18 +192,20 @@ const groupLines = (cfg: RobotsConfig): Array<string> => {
  * the whole file.
  */
 export function renderRobots(_graph: SeoGraph, cfg: RobotsConfig): string {
+  const rules = ["Allow: /", ...cfg.disallow.map((path) => `Disallow: ${path}`)];
   const rendered = cfg.indexable
     ? [
         "User-agent: *",
         ...groupLines(cfg),
-        "Allow: /",
-        ...cfg.disallow.map((path) => `Disallow: ${path}`),
+        ...rules,
         "",
         `Sitemap: ${cfg.origin}/sitemap.xml`,
         `Host: ${cfg.origin}`,
         "",
       ].join("\n")
-    : ["User-agent: *", "Disallow: /", ""].join("\n");
+    : ["User-agent: *", ...(cfg.crawlWhenNotIndexable === true ? rules : ["Disallow: /"]), ""].join(
+        "\n",
+      );
   return cfg.transform === undefined ? rendered : cfg.transform(rendered);
 }
 

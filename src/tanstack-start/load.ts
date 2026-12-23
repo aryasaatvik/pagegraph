@@ -136,7 +136,12 @@ export async function loadPagegraphSettings(
         await environment.close();
       }
     }
-    return { root: config.root, options: settings, facts };
+    return {
+      root: config.root,
+      options: settings,
+      facts,
+      environment: `${command}-${config.mode}`,
+    };
   });
 }
 
@@ -166,7 +171,12 @@ export async function evaluateAppGraph(
     const app = await evaluateGraph(environment.runner, await planGraph(config.root, api.options));
     return {
       ...app,
-      pagegraph: { root: config.root, options: api.options, facts: app.facts ?? {} },
+      pagegraph: {
+        root: config.root,
+        options: api.options,
+        facts: app.facts ?? {},
+        environment: `${command}-${config.mode}`,
+      },
     };
   } finally {
     await environment.close();

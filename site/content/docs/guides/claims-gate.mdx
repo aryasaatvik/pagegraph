@@ -39,7 +39,7 @@ Pass `graph.prerenderPages` to Start as shown in the rendered Markdown setup. Th
 
 ## Ask and commit answers
 
-Run `pagegraph claims check` after changing prose, facts, context or rules, then review and commit `.pagegraph/decisions/claims/`. The cache key includes the rule definition fingerprint, model and input hash. Cached answers are reused, and `--refresh` asks again and replaces them. The command reports cached and asked counts and exits nonzero on violations. Set `OPENROUTER_API_KEY` (or `TYPESAFE_API_KEY`) when answers need asking. `pagegraph check` also replays configured claims without model calls.
+Run `pagegraph claims check` after changing prose, facts, context or rules, then review and commit `.pagegraph/decisions/claims/`. The cache key includes the rule definition fingerprint, model and input hash. Cached answers are reused, and `--refresh` asks again and replaces them. The command reports cached and asked counts and exits nonzero on violations. It also records which answers it used. See [Remove unused answers](#remove-unused-answers). Set `OPENROUTER_API_KEY` (or `TYPESAFE_API_KEY`) when answers need asking. `pagegraph check` also replays configured claims without model calls.
 
 ```sh
 pagegraph claims check
@@ -49,9 +49,51 @@ pagegraph claims check --dev http://localhost:3000
 
 ## Supply context and set the cutoff
 
-`claims.context` supplies policy text to every input. Inputs include the section's authored Markdown, messages, all code-owned facts, and other sections marked as evidence. Page metadata is judged as a `head` section, including graph pages outside rendered capture. `excludeHeads` accepts path globs to omit metadata while keeping captured sections in the gate.
+`claims.context` supplies policy text. Inputs include the section's authored Markdown, messages, code-owned facts, and other sections marked as evidence. Page metadata is judged as a `head` section, including graph pages outside rendered capture. `excludeHeads` accepts path globs to omit metadata while keeping captured sections in the gate.
 
 The default cutoff is `0.8` only when omitted. Any probability at or above the configured cutoff is a violation, and values below it pass. Changing the cutoff reuses answers and recalculates verdicts.
+
+## Ask only what an edit affects
+
+By default, every rule sees every fact and all context. Change one fact and PageGraph asks every question again.
+
+A rule's scope lists the facts and context it needs. Use `claims.scopes` to limit which questions PageGraph repeats after an edit.
+
+```ts
+claims: {
+  rules,
+  model: "typesafe/jev",
+  context: { pricing: pricingPolicy, voice: voiceGuide },
+  scopes: {
+    misstatesPrice: { facts: ["*Price"], context: ["pricing"] },
+    namesCompetitor: { facts: [], context: ["voice"] },
+  },
+},
+```
+
+`facts` accepts glob patterns that match fact IDs. PageGraph always includes facts the section renders with `<Fact>`.
+
+Include every fact the rule compares against hand-written copy. If you omit a fact and the section doesn't render it, the model can't tell when the copy contradicts it. Leave the scope out if you're unsure.
+
+The check fails if a scope names an unknown rule or context entry, or if a pattern matches no facts.
+
+Rules with the same scope share one model call per section when they need new answers. To reuse committed answers when you first add scopes, leave copy, facts, context and rules unchanged. Run `pagegraph claims check` and commit the result.
+
+## Remove unused answers
+
+An environment is a way you build or run your app, such as a production build or a dev server. PageGraph names it after the Vite command and mode by default. If something else changes the answers, such as an environment variable, set `claims.environment` to a distinct name.
+
+`pagegraph claims check` records the answers each environment uses in `.pagegraph/decisions/claims/usage/`. Commit these files with the answers. Both `claims check` and `pagegraph check` report how many answers are unused. Answers that only your tests replay count as unused.
+
+Before pruning, run `claims check` in every environment with its own copy, facts, rules or model. Then repeat `--environment` for each one. PageGraph keeps answers used by any recorded environment.
+
+```sh
+pagegraph claims check
+pagegraph claims check --dev http://localhost:3000
+pagegraph claims prune --environment build-production --environment serve-development
+```
+
+To retire an environment, delete its usage file.
 
 ## Choose the model transport
 

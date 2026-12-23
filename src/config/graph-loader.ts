@@ -19,7 +19,13 @@ export interface LoadedSeoGraph {
   readonly site: SiteRuntime;
   /** Settings and artifacts from the same resolved app that produced the graph. */
   readonly pagegraph?:
-    | { readonly root: string; readonly options: PagegraphOptions; readonly facts: Facts }
+    | {
+        readonly root: string;
+        readonly options: PagegraphOptions;
+        readonly facts: Facts;
+        /** The Vite command and mode the app was resolved with, such as `build-production`. */
+        readonly environment: string;
+      }
     | undefined;
   /** Called once the command is done with the graph, on success or failure. */
   readonly dispose: () => Promise<void>;

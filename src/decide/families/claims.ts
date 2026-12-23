@@ -45,11 +45,32 @@ export type ClaimsRules = Decision.Definition<
   typeof claimsInput,
   Record<string, Decision.Probability>
 >;
+/**
+ * What a rule reads besides the section, its page's evidence and the facts the section renders.
+ * An omitted list means everything, so a rule is narrowed only where its author says so.
+ */
+export interface ClaimsScope {
+  /**
+   * Globs over fact ids the rule compares copy with, such as `["*Price"]`. The model cannot catch
+   * copy that contradicts a fact left out here unless the section renders that fact.
+   */
+  readonly facts?: ReadonlyArray<string>;
+  /** Names of `context` entries the rule needs. `[]` leaves all context out. */
+  readonly context?: ReadonlyArray<string>;
+}
 export interface ClaimsOptions {
   readonly rules: ClaimsRules;
   readonly model: string;
   readonly cutoff?: number;
-  readonly context?: string;
+  /** Policy text for every rule, or named texts that `scopes` can select from. */
+  readonly context?: string | Readonly<Record<string, string>>;
+  /** Scopes by rule name. Rules with the same scope are asked together, in one call per section. */
+  readonly scopes?: Readonly<Record<string, ClaimsScope>>;
+  /**
+   * Names the environment whose answers a check records. Defaults to the Vite command and mode,
+   * such as `build-production`. Set it when something else changes your copy, facts or rules.
+   */
+  readonly environment?: string | undefined;
   /** Exclude metadata by path glob; captured sections remain in the gate. */
   readonly excludeHeads?: ReadonlyArray<string>;
 }
@@ -109,7 +130,23 @@ function sectionMessages(section: SectionDocument): ReadonlyArray<Message> {
   ];
 }
 
-/** Source locations do not enter model input or answer identity. */
+/** Selected texts in the order `context` declares them. */
+function contextText(
+  context: ClaimsOptions["context"],
+  names?: ReadonlyArray<string>,
+): string | undefined {
+  if (context === undefined || names?.length === 0) return undefined;
+  if (typeof context === "string") return context;
+  const texts = Object.entries(context).flatMap(([name, text]) =>
+    names === undefined || names.includes(name) ? [text] : [],
+  );
+  return texts.length === 0 ? undefined : texts.join("\n\n");
+}
+
+/**
+ * Every section with every fact and all context: what a rule without a scope is asked.
+ * Source locations do not enter model input or answer identity.
+ */
 export function claimsInputs(
   documents: ReadonlyArray<PageDocument>,
   heads: ReadonlyArray<PageHead>,
@@ -117,6 +154,7 @@ export function claimsInputs(
   options: Pick<ClaimsOptions, "context" | "excludeHeads"> = {},
 ): ReadonlyArray<ClaimsInput> {
   const excludes = (options.excludeHeads ?? []).map(globToRegExp);
+  const context = contextText(options.context);
   return resolveClaimsDocuments(documents, heads, options.excludeHeads).flatMap((document) => {
     const sections: ReadonlyArray<SectionDocument> = [
       ...document.sections,
@@ -153,8 +191,97 @@ export function claimsInputs(
           })),
         },
         facts,
-        ...(options.context === undefined ? {} : { context: options.context }),
+        ...(context === undefined ? {} : { context }),
       });
     });
   });
+}
+
+/** Rules that share a scope, and what they are asked about each section. */
+export interface ClaimsQuestions {
+  readonly rules: ClaimsRules;
+  readonly inputs: ReadonlyArray<ClaimsInput>;
+}
+
+/** A misspelled scope would silently hide a fact or policy from its rule, so it fails. */
+function checkScopes(facts: Facts, options: ClaimsOptions): void {
+  const { context, rules, scopes = {} } = options;
+  const contextNames = typeof context === "object" ? Object.keys(context) : [];
+  const factIds = Object.keys(facts);
+  for (const [rule, scope] of Object.entries(scopes)) {
+    if (!Object.hasOwn(rules.decisions, rule))
+      throw new Error(`Claims scope "${rule}" does not name a rule`);
+    for (const pattern of scope.facts ?? []) {
+      const matcher = globToRegExp(pattern);
+      if (!factIds.some((id) => matcher.test(id)))
+        throw new Error(`Claims scope "${rule}" selects facts "${pattern}", which match no fact`);
+    }
+    for (const name of scope.context ?? [])
+      if (!contextNames.includes(name))
+        throw new Error(
+          `Claims scope "${rule}" selects context "${name}", which claims.context does not name`,
+        );
+  }
+}
+
+/**
+ * Group rules by scope and give each group only the facts and context it declares. `inputs` are
+ * the unscoped {@link claimsInputs}, which rules without a scope keep unchanged.
+ */
+export function claimsQuestions(
+  inputs: ReadonlyArray<ClaimsInput>,
+  facts: Facts,
+  options: ClaimsOptions,
+): ReadonlyArray<ClaimsQuestions> {
+  checkScopes(facts, options);
+  const groups = new Map<string, { scope: ClaimsScope; names: Array<string> }>();
+  for (const name of Object.keys(options.rules.decisions)) {
+    const declared = options.scopes?.[name];
+    const scope: ClaimsScope = {
+      ...(declared?.facts === undefined ? {} : { facts: [...new Set(declared.facts)].sort() }),
+      ...(declared?.context === undefined
+        ? {}
+        : { context: [...new Set(declared.context)].sort() }),
+    };
+    const key = JSON.stringify(scope);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, { scope, names: [name] });
+    else group.names.push(name);
+  }
+  if (groups.size === 0) return [{ rules: options.rules, inputs }];
+  return [...groups.values()].map(({ scope, names }) => ({
+    rules: {
+      ...options.rules,
+      decisions: Object.fromEntries(names.map((name) => [name, options.rules.decisions[name]!])),
+    },
+    inputs:
+      scope.facts === undefined && scope.context === undefined
+        ? inputs
+        : inputs.map((input) => scopedInput(input, scope, options.context)),
+  }));
+}
+
+function scopedInput(
+  { context: _context, facts, ...input }: ClaimsInput,
+  scope: ClaimsScope,
+  context: ClaimsOptions["context"],
+): ClaimsInput {
+  const patterns = scope.facts?.map(globToRegExp);
+  const rendered = new Set(input.section.messages.flatMap((message) => message.facts));
+  const selected = contextText(context, scope.context);
+  return {
+    ...input,
+    // Sorted, so moving a fact within its module does not ask the question again.
+    facts: Object.fromEntries(
+      Object.entries(facts)
+        .filter(
+          ([id]) =>
+            patterns === undefined ||
+            rendered.has(id) ||
+            patterns.some((pattern) => pattern.test(id)),
+        )
+        .sort(([left], [right]) => (left < right ? -1 : 1)),
+    ),
+    ...(selected === undefined ? {} : { context: selected }),
+  };
 }

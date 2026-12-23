@@ -128,9 +128,28 @@ export const sitemapXml: CrawlerFile = (input?: RuntimeSite | HandlerContext) =>
   );
 };
 
-/** The pages llms.txt and llms-full.txt list: rendered twins and explicitly grouped pages. */
+/** Every live page with a rendered twin, under its language's name in the default language. */
+function translatedPages(): ReadonlyArray<LlmsPage> {
+  const { languages, nodes } = seoGraph();
+  if (languages === undefined) return [];
+  const names = new Intl.DisplayNames([languages.default], { type: "language" });
+  return languages.translations.flatMap(({ path, source, language, status, ...listing }) => {
+    const { title, description } = listing;
+    return status === "live" &&
+      nodes.get(source)?.markdown === "rendered" &&
+      title !== undefined &&
+      description !== undefined
+      ? [{ document: { path, title, description }, language: names.of(language) ?? language }]
+      : [];
+  });
+}
+
+/**
+ * The pages llms.txt and llms-full.txt list: rendered twins and explicitly grouped pages, then the
+ * twins of live translations.
+ */
 function llmsPages(): ReadonlyArray<LlmsPage> {
-  return [...seoGraph().nodes.values()]
+  const pages = [...seoGraph().nodes.values()]
     .filter(
       (node) =>
         !node.path.includes("$") && (node.markdown === "rendered" || node.llms !== undefined),
@@ -145,6 +164,7 @@ function llmsPages(): ReadonlyArray<LlmsPage> {
         ...(node.llms === undefined ? {} : { llms: node.llms }),
       };
     });
+  return [...pages, ...translatedPages()];
 }
 
 /** The origin llms.txt links use; `undefined` keeps them root-relative. */

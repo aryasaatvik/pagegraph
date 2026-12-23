@@ -47,6 +47,7 @@ import {
 import { resolveLanguages } from "./languages/config";
 import { COPY_CAPTURE_PATH } from "./languages/copy-path";
 import { languagesPlugin } from "./languages/plugin";
+import { LOCALES_DIRECTORY } from "./languages/translations";
 import { MARKDOWN_CAPTURE_PATH } from "./markdown-path";
 import { persistMarkdownCapture } from "./persist-markdown";
 import { transformDocumentSource } from "./source";
@@ -186,7 +187,7 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
   };
 
   const languages = resolveLanguages(options.languages);
-  const { plugin: languagePlugin, persistCopy } = languagesPlugin({
+  const { plugins: languagePlugins, persistCopy } = languagesPlugin({
     languages,
     graphEnvironment: GRAPH_ENVIRONMENT,
     graph: async (environment) => (await currentGraph(environment)).graph,
@@ -258,7 +259,8 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
       handler({ file, modules }) {
         if (this.environment.name !== GRAPH_ENVIRONMENT) return;
         const routesDirectory = resolve(root, options.routesDirectory ?? "src/routes");
-        if (modules.length === 0 && !file.startsWith(`${routesDirectory}/`)) return;
+        const isLocale = file.startsWith(`${resolve(root, LOCALES_DIRECTORY)}/`);
+        if (modules.length === 0 && !isLocale && !file.startsWith(`${routesDirectory}/`)) return;
         generation += 1;
         current = undefined;
         for (const other of Object.values(server?.environments ?? {})) {
@@ -395,7 +397,7 @@ export function pagegraph(options: PagegraphOptions): PagegraphPlugins {
   return Object.assign(
     [
       graphPlugin,
-      languagePlugin,
+      ...languagePlugins,
       markdownPlugin,
       runtimeModulesPlugin,
       ...(options.routeConfig === undefined

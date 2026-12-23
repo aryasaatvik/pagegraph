@@ -1,6 +1,7 @@
 import type { AnyRouter } from "@tanstack/react-router";
 
-import type { LanguagePacket } from "../../languages/router";
+import { setPublished } from "../../languages/published";
+import type { PagePacket } from "../../languages/router";
 
 /**
  * Serve translated pages: `getRouter = () => localizeRouter(createRouter({ routeTree }))`.
@@ -9,9 +10,11 @@ import type { LanguagePacket } from "../../languages/router";
 export function localizeRouter<Router extends AnyRouter>(router: Router): Router {
   if (!import.meta.env?.PAGEGRAPH_LANGUAGE) return router;
   const { hydrate } = router.options;
-  router.options.hydrate = async (data: { readonly pagegraph?: LanguagePacket } | undefined) => {
-    if (data?.pagegraph !== undefined)
-      await (await import("../../languages/browser")).startLanguage(router, data.pagegraph);
+  router.options.hydrate = async (data: { readonly pagegraph?: PagePacket } | undefined) => {
+    const { translation, published } = data?.pagegraph ?? {};
+    if (published !== undefined) setPublished(router, published);
+    if (translation !== undefined)
+      await (await import("../../languages/browser")).startLanguage(router, translation);
     await hydrate?.(data as never);
   };
   return router;

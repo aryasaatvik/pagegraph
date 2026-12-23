@@ -6,7 +6,11 @@ vi.mock("virtual:pagegraph/languages", () => ({
   defaultLanguage: "en",
   languages: {
     es: { "/pricing": async () => ({ default: {} }), "/café": async () => ({ default: {} }) },
+    de: { "/pricing": async () => ({ default: {} }), "/café": async () => ({ default: {} }) },
   },
+  drafts: ["es"],
+  alternates: { "/pricing": { en: "en_US", de: "de_DE" } },
+  twins: ["/de/café.md"],
 }));
 
 import {
@@ -20,11 +24,11 @@ const pages = ["/pricing"];
 
 describe("pagegraph({ languages })", () => {
   it.each([
-    [{ default: "en", es: { status: "live", pages } }, 'only "draft" is supported'],
+    [{ default: "en", es: { status: "public", pages } }, 'use "draft" or "live"'],
     [{ default: "en" }, "needs a language besides the default"],
     [{ default: "en", "es-mx": { status: "draft", pages } }, 'write "es-MX"'],
     [{ default: "en", spanish_: { status: "draft", pages } }, "is not a language tag"],
-    [{ default: "en", es: "draft" }, 'needs { status: "draft", pages: [...] }'],
+    [{ default: "en", es: "draft" }, 'needs { status: "draft" | "live", pages: [...] }'],
   ])("rejects %j", (options, message) => {
     expect(() => resolveLanguages(options as unknown as LanguagesOptions)).toThrow(message);
   });
@@ -69,6 +73,15 @@ describe("withLanguages", () => {
     },
   );
 
+  it.each(["/de/pricing", "/de/caf%C3%A9", "/de/caf%C3%A9.md"])(
+    "serves %s as a published page",
+    async (path) => {
+      const response = await request(path);
+      expect(await response.text()).toBe(path);
+      expect(response.headers.has("x-robots-tag")).toBe(false);
+    },
+  );
+
   it.each(["/pricing", "/espresso", "/ES/pricing"])("leaves %s to the app", async (path) => {
     const response = await request(path);
     expect(await response.text()).toBe(path);
@@ -79,6 +92,10 @@ describe("withLanguages", () => {
     ["/es", "/"],
     ["/es/about?plan=pro", "/about?plan=pro"],
     ["/es/pricing.md", "/pricing.md"],
+    ["/es/caf%C3%A9.md", "/caf%C3%A9.md"],
+    ["/de/pricing.md", "/pricing.md"],
+    ["/de/members/a%20b?token=x&token=y%2F", "/members/a%20b?token=x&token=y%2F"],
+    ["/de/API/Status", "/API/Status"],
     ["/es//evil.example/x", "/evil.example/x"],
     ["/es/%5Cevil.example", "/%5Cevil.example"],
   ])("sends untranslated %s to %s before the app sees it", async (path, location) => {

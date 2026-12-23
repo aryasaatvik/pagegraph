@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { createContext, isValidElement, useContext, useId, useMemo } from "react";
+import { createContext, Fragment, isValidElement, useContext, useId, useMemo } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 
 import type {
@@ -13,7 +13,7 @@ import type {
 import { documentLinkHref, inlineMarkdown, plainText } from "../markdown/inline";
 import { RESERVED_SECTION_ID_PREFIX, hashDocument } from "../markdown/document";
 import { resolveFact } from "../markdown/facts";
-import type { Facts } from "../markdown/facts";
+import type { FactDefinition, Facts } from "../markdown/facts";
 import { contentHash } from "../markdown/hash";
 import type { Register } from "../core/index";
 import type { SectionKind } from "../markdown/markdown";
@@ -42,6 +42,8 @@ export interface Collector {
   path: string;
   site: string;
   facts?: Facts;
+  /** A fact in the page's language, when that is not the one facts are written in. */
+  factText?: (definition: FactDefinition) => string;
   sectionCount: number;
   sections: Array<MutableSection>;
   messages: Array<Message>;
@@ -95,7 +97,9 @@ interface InlineProps extends ChildrenProps {
   href?: string;
 }
 
-export function createCollector(options: { path: string; site: string; facts?: Facts }): Collector {
+export function createCollector(
+  options: Pick<Collector, "path" | "site" | "facts" | "factText">,
+): Collector {
   return {
     ...options,
     sectionCount: 0,
@@ -169,7 +173,7 @@ const valueNeedsLanguages = (): Error =>
 /** Sanitize without executing components: identity is authored text, inline marks and fact ids. */
 export function inlineTree(
   node: ReactNode,
-  options: { facts?: Facts; site?: string; path?: string } = {},
+  options: Partial<Pick<Collector, "path" | "site" | "facts" | "factText">> = {},
 ): Array<InlineNode> {
   if (node === undefined || node === null || typeof node === "boolean") return [];
   if (typeof node === "string" || typeof node === "number") return [String(node)];
@@ -181,7 +185,14 @@ export function inlineTree(
     const { id, list } = factProps(node);
     const definition = resolveFact(id, options.facts);
     if (list && definition.kind !== "list") throw new Error(`Fact "${id}" is not a list`);
-    return [{ fact: id, text: definition.text }];
+    return [
+      {
+        fact: id,
+        text: import.meta.env?.PAGEGRAPH_LANGUAGE
+          ? (options.factText?.(definition) ?? definition.text)
+          : definition.text,
+      },
+    ];
   }
   // Documents are captured on the server, so a single-language client build drops this.
   if (import.meta.env?.SSR !== false || import.meta.env?.PAGEGRAPH_LANGUAGE) {
@@ -192,6 +203,9 @@ export function inlineTree(
     }
   }
   if (import.meta.env?.DEV && isValue(node.type)) throw valueNeedsLanguages();
+  // A translation arrives as a fragment of its text and the authored elements.
+  if (import.meta.env?.PAGEGRAPH_LANGUAGE && node.type === Fragment)
+    return inlineTree(elementProps(node).children, options);
   const tag = node.type;
   if (tag !== "em" && tag !== "strong" && tag !== "a" && tag !== "code" && tag !== "br") {
     throw new Error(
@@ -367,7 +381,11 @@ function ItemRoot(
   },
 ) {
   const key = useId();
-  const { title, children, source } = props;
+  let { title, children, source } = props;
+  if (import.meta.env?.PAGEGRAPH_LANGUAGE) {
+    const language = useLanguageRuntime();
+    if (title !== undefined) title = language?.children(title, source) ?? title;
+  }
   const context = useContext(Capture);
   if (context === undefined || context.suppress) return <>{children}</>;
   if ("href" in props)
@@ -422,6 +440,10 @@ function SectionRoot({
   language?: string;
 }) {
   const key = useId();
+  if (import.meta.env?.PAGEGRAPH_LANGUAGE) {
+    const language = useLanguageRuntime();
+    if (title !== undefined) title = language?.children(title, source) ?? title;
+  }
   const context = useContext(Capture);
   if (context === undefined || context.suppress) return <>{children}</>;
   const heading =
@@ -484,6 +506,10 @@ export const Section = Object.assign(SectionRoot, { Item });
  */
 export function Visual({ describe, children, source }: ChildrenProps & { describe?: string }) {
   const id = useId();
+  if (import.meta.env?.PAGEGRAPH_LANGUAGE) {
+    const language = useLanguageRuntime();
+    if (describe !== undefined) describe = language?.text(describe) ?? describe;
+  }
   const context = useContext(Capture);
   if (context === undefined) return <>{children}</>;
   if (context.suppress || describe === undefined) return null;

@@ -2,8 +2,9 @@
  * `pagegraph/tanstack-start/languages/server` — the request half of `pagegraph({ languages })`.
  */
 
-import { defaultLanguage, languages } from "virtual:pagegraph/languages";
+import { alternates, defaultLanguage, drafts, languages, twins } from "virtual:pagegraph/languages";
 
+import { languageAlternates } from "../../core/inspect-html";
 import type { PageCopy } from "../../languages/locale-file";
 import { joinLanguage, pagePath, routerBase, splitLanguage } from "../../languages/paths";
 import { readingRuntime } from "../../languages/runtime";
@@ -42,7 +43,18 @@ async function readPage(
     throw new Error(
       `${path} has no translatable copy. Wrap its text in <T>, and return localizeRouter(router) from getRouter.`,
     );
-  return { path, messages: messages(), problems: problems() };
+  return { path, messages: messages(), problems: [...problems(), ...headProblems(path, html)] };
+}
+
+/** A page's head must name its published versions, or each version's links go unanswered. */
+function headProblems(path: string, html: string): ReadonlyArray<string> {
+  const published = Object.hasOwn(alternates, path) ? Object.keys(alternates[path] ?? {}) : [];
+  const linked = new Set(languageAlternates(html).map(({ language }) => language));
+  return published.every((language) => linked.has(language))
+    ? []
+    : [
+        "its head does not link to its other languages. Render it with seo.head or seo.seoHead from createSeo()",
+      ];
 }
 
 const errorResponse = (cause: unknown): Response => {
@@ -71,10 +83,8 @@ async function requireNoindex(path: string, response: Response): Promise<Respons
  * export default withLanguages(handler);
  * ```
  *
- * Keep it outside `withMarkdown`, which answers `/__pagegraph` paths it does not know with a 404:
- * `withLanguages(withMarkdown(handler, { assets: env.ASSETS }))`.
- *
- * A page with no translation redirects to its English URL. Draft languages answer `noindex`.
+ * It composes with `withMarkdown` in either order. A page with no translation redirects to its
+ * English URL. Draft languages answer `noindex`.
  */
 export function withLanguages<Args extends ReadonlyArray<unknown>>(app: {
   readonly fetch: Fetch<Args>;
@@ -101,7 +111,9 @@ export function withLanguages<Args extends ReadonlyArray<unknown>>(app: {
     const requested = splitLanguage(pathname, languages);
     if (requested === undefined) return app.fetch(request, ...args);
     const pages = languages[requested.language] ?? {};
-    if (!Object.hasOwn(pages, pagePath(requested.pathname)))
+    const isDraft = drafts.includes(requested.language);
+    const isTwin = twins.includes(pagePath(pathname));
+    if (!isTwin && !Object.hasOwn(pages, pagePath(requested.pathname)))
       // Temporary: the page may be translated later.
       return new Response(null, {
         status: 307,
@@ -109,6 +121,7 @@ export function withLanguages<Args extends ReadonlyArray<unknown>>(app: {
         headers: { location: `${base}${requested.pathname.replace(/^\/+/, "/")}${url.search}` },
       });
     const response = await app.fetch(request, ...args);
+    if (!isDraft) return response;
     const translated = new Response(response.body, response);
     translated.headers.set("x-robots-tag", "noindex");
     return typeof process !== "undefined" && process.env.TSS_PRERENDERING === "true"

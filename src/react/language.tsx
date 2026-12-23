@@ -22,6 +22,8 @@ export interface LanguageRuntime {
   readonly language: string;
   /** Reading English copy for translation: render copy the default view leaves out. */
   readonly reading: boolean;
+  /** A translated page that must stay out of search. */
+  readonly draft: boolean;
   /** Children of a `<T>` or `<Title>`. */
   readonly children: (children: ReactNode, source: string | undefined) => ReactNode;
   /** A `t("…")` template, before its values are filled in. */

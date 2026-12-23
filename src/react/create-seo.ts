@@ -20,6 +20,7 @@ import { resolveCrumbTrail } from "./breadcrumbs";
 import type { JsonLdEntry } from "./json-ld-composition";
 import type { SeoConfig } from "./site";
 import { createJsonLd, type JsonLd } from "./json-ld";
+import { publishedHead, type PublishedHead } from "../languages/published";
 import { matchLanguage, type LanguageRuntime } from "./language";
 
 /** Structural subset of TanStack's head() ctx — the leaf match plus the full chain. */
@@ -32,6 +33,8 @@ export interface SeoHead {
   meta: NonNullable<AnyRouteMatch["meta"]>;
   links: Array<
     | { rel: "canonical"; href: string }
+    /** Another language's version of the page, or `x-default`. */
+    | { rel: "alternate"; hrefLang: string; href: string }
     /** The page's Markdown twin, for a route that declares `staticData.markdown`. */
     | { rel: "alternate"; type: "text/markdown"; href: string }
   >;
@@ -66,6 +69,18 @@ function normalizePathname(pathname: string): string {
 
 const isTranslated = (match: AnyRouteMatch): boolean => matchLanguage(match)?.reading === false;
 
+/** A live page's rendered twin. A twin written by hand is in the default language only. */
+const translatedTwin = (ctx: SeoHeadCtx, pathname: string): string | undefined => {
+  const language = matchLanguage(ctx.match);
+  const declaring = ctx.matches.findLast(
+    (match) =>
+      normalizePathname(match.pathname) === pathname && match.staticData.markdown !== undefined,
+  );
+  return language === undefined || language.draft || declaring?.staticData.markdown !== "rendered"
+    ? undefined
+    : twinPath(language.path(pathname));
+};
+
 /** A static head in the page's language, as declared. */
 const translateHead = (head: SeoPageHead, { text }: LanguageRuntime): SeoPageHead => ({
   ...head,
@@ -82,6 +97,29 @@ const translateHead = (head: SeoPageHead, { text }: LanguageRuntime): SeoPageHea
           answer: text(faq.answer),
         })),
       }),
+  ...(head.image?.alt === undefined ? {} : { image: { ...head.image, alt: text(head.image.alt) } }),
+  ...(head.service === undefined
+    ? {}
+    : {
+        service: {
+          name: text(head.service.name),
+          serviceType: text(head.service.serviceType),
+          ...(head.service.description === undefined
+            ? {}
+            : { description: text(head.service.description) }),
+        },
+      }),
+  ...(head.itemList === undefined
+    ? {}
+    : {
+        itemList: {
+          name: text(head.itemList.name),
+          items: head.itemList.items.map(({ name, url }) => ({ name: text(name), url })),
+        },
+      }),
+  ...(head.breadcrumbs === undefined
+    ? {}
+    : { breadcrumbs: head.breadcrumbs.map(({ name, path }) => ({ name: text(name), path })) }),
 });
 
 export function createSeo(config: SeoConfig): Seo {
@@ -95,8 +133,18 @@ export function createSeo(config: SeoConfig): Seo {
       const language = matchLanguage(ctx.match);
       if (language !== undefined)
         canonical = pageUrl(origin, language.path(instance.canonicalPath ?? pathname));
-      // Every translated page is a draft until PageGraph can publish language alternates.
-      if (isTranslated(ctx.match)) instance = { ...instance, robots: "noindex" };
+      if (language?.draft) instance = { ...instance, robots: "noindex" };
+      if (language !== undefined && instance.itemList !== undefined)
+        instance = {
+          ...instance,
+          itemList: {
+            ...instance.itemList,
+            items: instance.itemList.items.map(({ name, url }) => ({
+              name,
+              url: language.path(url),
+            })),
+          },
+        };
     }
     const title = applyTitleTemplate(ctx.match.staticData.seo?.titleTemplate, instance.title);
     const resolvedOgTitle = instance.ogTitle ?? title;
@@ -135,6 +183,11 @@ export function createSeo(config: SeoConfig): Seo {
     const robots = instance.robots ?? routeSeo?.robots;
     if (robots !== undefined) {
       meta.push({ name: "robots", content: robots });
+    }
+    let published: PublishedHead | undefined;
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE && !robots?.includes("noindex")) {
+      published = publishedHead(ctx.match, instance.canonicalPath ?? pathname, origin);
+      if (published !== undefined) meta.push(...published.meta);
     }
 
     if (article) {
@@ -222,7 +275,12 @@ export function createSeo(config: SeoConfig): Seo {
         kind: "breadcrumb",
         source: "generated",
         document: jsonLd.generateBreadcrumbSchema(
-          trail.map((item) => ({ name: item.name, url: item.path })),
+          trail.map((item) => ({
+            name: item.name,
+            url: import.meta.env?.PAGEGRAPH_LANGUAGE
+              ? (matchLanguage(ctx.match)?.path(item.path) ?? item.path)
+              : item.path,
+          })),
         ),
       });
     }
@@ -235,6 +293,12 @@ export function createSeo(config: SeoConfig): Seo {
           document,
         })),
       );
+    }
+
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE && published !== undefined) {
+      for (const { kind, document } of jsonLdEntries)
+        if (kind === "article" || kind === "faq")
+          Object.assign(document, { inLanguage: published.language });
     }
 
     for (const document of jsonLd.composeJsonLd(jsonLdEntries, { canonical })) {
@@ -255,9 +319,13 @@ export function createSeo(config: SeoConfig): Seo {
       (match) =>
         normalizePathname(match.pathname) === pathname && match.staticData.markdown !== undefined,
     );
-    // A twin is written in the default language, so a translated page has none.
-    if (hasTwin && !(import.meta.env?.PAGEGRAPH_LANGUAGE && isTranslated(ctx.match)))
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE && isTranslated(ctx.match)) {
+      const href = translatedTwin(ctx, pathname);
+      if (href !== undefined) head.links.push({ rel: "alternate", type: "text/markdown", href });
+    } else if (hasTwin)
       head.links.push({ rel: "alternate", type: "text/markdown", href: twinPath(pathname) });
+    if (import.meta.env?.PAGEGRAPH_LANGUAGE && published !== undefined)
+      head.links.push(...published.links);
     return config.transformHead === undefined ? head : config.transformHead(head);
   };
 

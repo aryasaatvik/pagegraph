@@ -7,16 +7,18 @@ import type { RequestHandler, RequestOptions } from "@tanstack/react-start/serve
 import { renderToReadableStream } from "react-dom/server";
 import { facts, markdown } from "virtual:pagegraph/runtime";
 
-import type { SeoNode } from "../core/graph";
+import { liveTranslations } from "../core/languages";
 import { isNoindex } from "../core/projections";
 import { hashDocument, type PageDocument } from "../markdown/document";
 import { documentMarkdown, sectionMarkdown } from "../markdown/markdown";
 import { CaptureRequest, createCollector, finishDocument } from "../react/document";
 import { twinPath } from "../markdown/twin";
+import { matchLanguage } from "../react/language";
+import { COPY_CAPTURE_PATH } from "./languages/copy-path";
 import { MARKDOWN_CAPTURE_PATH } from "./markdown-path";
 import { acceptedFormats, varyOnAccept } from "./negotiate";
 import { llmsSection, seoGraph, seoSite } from "./server";
-import { twinnedUrl, twinReaders } from "./twins";
+import { twinnedUrl, twinReaders, type TwinnedUrl } from "./twins";
 
 export function markdownPagePaths(): ReadonlyArray<string> {
   return [...seoGraph().nodes.values()]
@@ -59,10 +61,12 @@ async function capturePage(
   const render = defineHandlerCallback(async ({ router }) => {
     try {
       const head = metadata(router, path);
+      const language = matchLanguage(router.options);
       const collector = createCollector({
         path,
         site: origin,
         ...(facts === undefined ? {} : { facts }),
+        ...(language === undefined ? {} : { factText: language.fact }),
       });
       const errors: Array<unknown> = [];
       const stream = await renderToReadableStream(
@@ -131,6 +135,14 @@ async function captureBundle(
   const pages = markdownPagePaths();
   const documents: Array<PageDocument> = [];
   for (const page of pages) documents.push(await capturePage(page, origin, request, options));
+  // Claims and stored documents read the default language; a translation is only published.
+  const translations: Array<{ path: string; markdown: string }> = [];
+  for (const page of pages) {
+    for (const { path } of liveTranslations(seoGraph(), page)) {
+      const document = await capturePage(path, origin, request, options);
+      translations.push({ path, markdown: documentMarkdown(document, origin) });
+    }
+  }
   const captured = new Set(pages);
   const heads = [...seoGraph().nodes.values()]
     .flatMap((node) => {
@@ -140,7 +152,10 @@ async function captureBundle(
         : [{ path: node.path, title: head.title, description: head.description }];
     })
     .sort((a, b) => a.path.localeCompare(b.path));
-  return Response.json({ origin, documents, heads }, { headers: { "cache-control": "no-store" } });
+  return Response.json(
+    { origin, documents, heads, ...(translations.length === 0 ? {} : { translations }) },
+    { headers: { "cache-control": "no-store" } },
+  );
 }
 
 const notFound = (): Response => new Response("Not found", { status: 404 });
@@ -169,8 +184,10 @@ async function privateDocument(
 
 const isRead = (request: Request): boolean => request.method === "GET" || request.method === "HEAD";
 
+/** `withLanguages` answers its own capture, and may be inside this wrapper. */
 const isPrivate = (path: string): boolean =>
-  path === "/__pagegraph" || path.startsWith("/__pagegraph/") || path.endsWith(".document.json");
+  path !== COPY_CAPTURE_PATH &&
+  (path === "/__pagegraph" || path.startsWith("/__pagegraph/") || path.endsWith(".document.json"));
 
 /** The decoded pathname without its trailing slash; `undefined` when its escapes are malformed. */
 const pathOf = (request: Request): string | undefined => {
@@ -211,9 +228,9 @@ const accepting = (request: Request, accept: string): Request => {
 
 const urlPath = (path: string): string => new URL(path, "https://path.invalid").pathname;
 
-const describeTwin = (headers: Headers, page: SeoNode): void => {
+const describeTwin = (headers: Headers, { page, canonical }: TwinnedUrl): void => {
   headers.set("content-type", "text/markdown; charset=utf-8");
-  headers.append("link", `<${urlPath(page.head?.canonicalPath ?? page.path)}>; rel="canonical"`);
+  headers.append("link", `<${urlPath(canonical)}>; rel="canonical"`);
   // Markdown has no robots meta tag, so the page's policy travels as a header. An indexable page's
   // twin names its canonical instead: `noindex` here would apply to the page's own URL.
   if (!seoSite().indexable || isNoindex(page)) headers.set("x-robots-tag", "noindex");
@@ -291,30 +308,33 @@ export function withMarkdown(
      * A page's twin, wherever it comes from, for the client's own headers and query when `asked` is
      * given. The answer to a missing one is not Markdown.
      */
-    const fetchTwin = async (page: SeoNode, asked?: Request): Promise<Response> => {
+    const fetchTwin = async (
+      { page, path }: Pick<TwinnedUrl, "page" | "path">,
+      asked?: Request,
+    ): Promise<Response> => {
       if (page.markdown === "rendered" && isCapturing() && markdown !== null) {
         try {
-          const document = await capturePage(page.path, markdown.origin, request, options);
+          const document = await capturePage(path, markdown.origin, request, options);
           return new Response(documentMarkdown(document, markdown.origin), {
             headers: { "content-type": "text/markdown", "cache-control": "no-store" },
           });
         } catch (cause) {
-          return captureFailure(page.path, cause);
+          return captureFailure(path, cause);
         }
       }
       const headers = new Headers(asked?.headers);
       // Start answers 406 rather than 404 for a missing route unless the client takes anything.
       headers.set("accept", "text/markdown, */*;q=0.1");
-      const url = new URL(twinPath(page.path), request.url);
+      const url = new URL(twinPath(path), request.url);
       if (asked !== undefined) url.search = new URL(asked.url).search;
       return serve(new Request(url, { headers, signal: request.signal }));
     };
 
     /** Public copies only: the requester's cookies, conditions and query stay out of `llms-full.txt`. */
     const readTwin = async (path: string): Promise<Response> => {
-      const page = seoGraph().nodes.get(path);
+      const page = twinnedUrl(seoGraph(), path)?.page ?? seoGraph().nodes.get(path);
       if (page === undefined) return notFound();
-      const twin = await fetchTwin(page);
+      const twin = await fetchTwin({ page, path });
       if (isMarkdown(twin) || twin.status >= 500) return twin;
       discard(twin);
       return notFound();
@@ -337,11 +357,10 @@ export function withMarkdown(
       return respond(request, isPage ? response : html, varyOnAccept);
     }
 
-    const { page, isTwin } = url;
-    if (isTwin) {
-      const twin = await fetchTwin(page, request);
+    if (url.isTwin) {
+      const twin = await fetchTwin(url, request);
       return respond(request, twin, (headers) => {
-        if (isMarkdown(twin)) describeTwin(headers, page);
+        if (isMarkdown(twin)) describeTwin(headers, url);
       });
     }
 
@@ -358,18 +377,18 @@ export function withMarkdown(
           if (response.ok || response.status === 304)
             headers.append(
               "link",
-              `<${urlPath(twinPath(page.path))}>; rel="alternate"; type="text/markdown"`,
+              `<${urlPath(twinPath(url.path))}>; rel="alternate"; type="text/markdown"`,
             );
         });
       }
-      const twin = await fetchTwin(page, request);
+      const twin = await fetchTwin(url, request);
       if (isMarkdown(twin))
         return respond(request, twin, (headers) => {
-          describeTwin(headers, page);
+          describeTwin(headers, url);
           varyOnAccept(headers);
           headers.set(
             "content-location",
-            `${urlPath(twinPath(page.path))}${new URL(request.url).search}`,
+            `${urlPath(twinPath(url.path))}${new URL(request.url).search}`,
           );
           keepPrivate(headers);
         });

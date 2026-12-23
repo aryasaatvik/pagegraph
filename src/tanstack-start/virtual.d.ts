@@ -21,6 +21,12 @@ declare module "virtual:pagegraph/languages" {
   export const defaultLanguage: string;
   /** The translated languages; empty without `pagegraph({ languages })`. */
   export const languages: Readonly<Record<string, LanguagePages>>;
+  /** The translated languages that must stay out of search. */
+  export const drafts: ReadonlyArray<string>;
+  /** Every indexable version of a page: its languages and their Open Graph locales, by page. */
+  export const alternates: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** Public paths of the live pages' Markdown twins. */
+  export const twins: ReadonlyArray<string>;
 }
 
 declare module "virtual:pagegraph/browser-languages" {

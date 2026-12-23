@@ -1,45 +1,30 @@
 /** Compile the committed language files into one small module per translated page. */
 
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 import * as Schema from "effect/Schema";
 import type { Logger, Plugin } from "vite";
 
 import type { SeoGraph } from "../../core/graph";
+import { pageVersions } from "../../core/languages";
 import {
-  decodeLocale,
-  emptyLocale,
   encodeLocale,
   localeGaps,
   pageMessages,
   updateLocale,
-  type LocaleFile,
+  type LocaleGap,
+  type PageCopy,
 } from "../../languages/locale-file";
+import { messageId, messageSource } from "../../languages/message";
+import { twinPath } from "../../markdown/twin";
 import { languagePages, type Languages } from "./config";
 import { COPY_CAPTURE_PATH } from "./copy-path";
+import { declaredText, localePath, readLocale } from "./translations";
 
 const VIRTUAL = /^\0?virtual:pagegraph\/(?:browser-)?languages(?:\/|$)/;
 const LANGUAGES_ID = "virtual:pagegraph/languages";
 const BROWSER_LANGUAGES_ID = "virtual:pagegraph/browser-languages";
-
-const localePath = (language: string): string => `pagegraph/locales/${language}.json`;
-
-async function readLocale(root: string, language: string): Promise<LocaleFile> {
-  const path = localePath(language);
-  const json = await readFile(resolve(root, path), "utf8").catch((cause: unknown) => {
-    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return undefined;
-    throw cause;
-  });
-  if (json === undefined) return emptyLocale;
-  try {
-    return decodeLocale(json);
-  } catch (cause) {
-    throw new Error(`${path}: ${cause instanceof Error ? cause.message : String(cause)}`, {
-      cause,
-    });
-  }
-}
 
 const isReadOnly = (cause: unknown): boolean =>
   cause instanceof Error &&
@@ -58,6 +43,31 @@ const CopyCapture = Schema.fromJsonString(
   }),
 );
 
+/** The Open Graph locale of a language, in its most likely territory: `es` is `es_ES`. */
+export function openGraphLocale(tag: string): string {
+  const { language, region } = new Intl.Locale(tag).maximize();
+  // Open Graph names Latin America by letters, where BCP 47 uses its UN number.
+  return region === undefined ? language : `${language}_${region === "419" ? "LA" : region}`;
+}
+
+/** The page's copy plus its llms.txt title and description, which its own head may word otherwise. */
+const withListing = (page: PageCopy, graph: SeoGraph): PageCopy => {
+  const node = graph.nodes.get(page.path);
+  if (node?.markdown !== "rendered") return page;
+  const { title, description } = declaredText(node);
+  const known = new Set(page.messages.map(({ id }) => id));
+  const listing = [title, description].flatMap((text) => {
+    const id = text === undefined || text.trim() === "" ? undefined : messageId([text]);
+    return text === undefined || id === undefined || known.has(id)
+      ? []
+      : [{ id, source: messageSource([text]) }];
+  });
+  return { ...page, messages: [...page.messages, ...listing] };
+};
+
+const describeGap = ({ source, pages, problem }: LocaleGap): string =>
+  `  ${JSON.stringify(source)} (${pages.join(", ")}): ${problem}`;
+
 export interface LanguagesPluginOptions {
   readonly languages: Languages | undefined;
   readonly graphEnvironment: string;
@@ -71,13 +81,55 @@ export function languagesPlugin({ languages, graph, graphEnvironment }: Language
   let serving = false;
   let logger: Logger | undefined;
 
+  /** What a request needs to know about live pages, by default-language path. */
+  const publishedPages = async (environment: string) => {
+    const drafts = [...(languages?.translated ?? [])].flatMap(([name, { status }]) =>
+      status === "draft" ? [name] : [],
+    );
+    const siteGraph = languages === undefined ? undefined : await graph(environment);
+    const live = (siteGraph?.languages?.translations ?? []).filter(
+      ({ status }) => status === "live",
+    );
+    const versions = [...new Set(live.map(({ source }) => source))].flatMap((source) => {
+      const pages = siteGraph === undefined ? [] : pageVersions(siteGraph, source);
+      return pages.length === 0
+        ? []
+        : [
+            [
+              source,
+              Object.fromEntries(
+                pages.map(({ language }) => [language, openGraphLocale(language)]),
+              ),
+            ],
+          ];
+    });
+    return {
+      drafts,
+      alternates: Object.fromEntries(versions),
+      twins: live
+        .filter(({ source }) => siteGraph?.nodes.get(source)?.markdown === "rendered")
+        .map(({ path }) => twinPath(path)),
+    };
+  };
+
   const moduleSource = async (id: string, environment: string, watch: (file: string) => void) => {
     const names = [...(languages?.translated.keys() ?? [])];
     if (id === LANGUAGES_ID) {
       // The server binds a router synchronously, so it holds every language's page list.
       const maps = names.map((name, index) => `import l${index} from "${LANGUAGES_ID}/${name}";`);
       const entries = names.map((name, index) => `${JSON.stringify(name)}: l${index}`);
-      return `${maps.join("\n")}\nexport const defaultLanguage = ${JSON.stringify(languages?.defaultLanguage ?? "en")};\nexport const languages = { ${entries.join(", ")} };\n`;
+      const exports = {
+        defaultLanguage: languages?.defaultLanguage ?? "en",
+        ...(await publishedPages(environment)),
+      };
+      return [
+        ...maps,
+        `export const languages = { ${entries.join(", ")} };`,
+        ...Object.entries(exports).map(
+          ([name, value]) => `export const ${name} = ${JSON.stringify(value)};`,
+        ),
+        "",
+      ].join("\n");
     }
     if (id === BROWSER_LANGUAGES_ID) {
       const entries = names.map(
@@ -128,25 +180,29 @@ export function languagesPlugin({ languages, graph, graphEnvironment }: Language
       handler(id) {
         const environment = this.environment.name;
         if (environment === graphEnvironment)
-          return 'export const defaultLanguage = "en";\nexport const languages = {};\nexport default {};\n';
+          return 'export const defaultLanguage = "en";\nexport const languages = {};\nexport const drafts = [];\nexport const alternates = {};\nexport const twins = [];\nexport default {};\n';
         return moduleSource(id.slice(1), environment, (file) => this.addWatchFile(file));
       },
     },
   };
 
-  /** Update the language files from the rendered English and tell the author what is missing. */
-  const persistCopy = async (json: string): Promise<void> => {
+  /** Whether this build proved its live pages complete, or why it could not. */
+  let verified: "pending" | "complete" | { readonly failure: unknown } = "pending";
+
+  /** Update the language files from the rendered English and report what is not ready. */
+  const updateLanguages = async (json: string): Promise<void> => {
     const { pages } = Schema.decodeUnknownSync(CopyCapture)(json);
     await unlink(resolve(clientOutDir, COPY_CAPTURE_PATH.slice(1)));
-    for (const problem of new Set(pages.flatMap((page) => page.problems)))
-      logger?.warn(`[pagegraph] ${problem}`);
     const siteGraph = await graph("client");
+    const unpublishable: Array<string> = [];
+    const problems = new Set<string>();
     for (const [language, options] of languages?.translated ?? []) {
       const paths = new Set(languagePages(siteGraph, language, options));
+      const own = pages.filter((page) => paths.has(page.path));
       const before = await readLocale(root, language);
       const after = updateLocale(
         before,
-        pages.filter((page) => paths.has(page.path)),
+        own.map((page) => withListing(page, siteGraph)),
       );
       const file = localePath(language);
       if (encodeLocale(after) !== encodeLocale(before)) {
@@ -161,31 +217,79 @@ export function languagesPlugin({ languages, graph, graphEnvironment }: Language
           );
         }
       }
-      const { missing, invalid } = localeGaps(after);
-      if (missing.length > 0)
-        logger?.warn(
-          [
-            `[pagegraph] ${language}: ${missing.length} messages have no translation and show English. Fill them in ${file}:`,
-            ...missing.map(
-              ({ source, pages }) => `  ${JSON.stringify(source)} (${pages.join(", ")})`,
-            ),
-          ].join("\n"),
-        );
-      for (const { source, problem } of invalid)
-        logger?.warn(
-          `[pagegraph] ${language}: ${JSON.stringify(source)} shows English because its translation is invalid: ${problem}`,
-        );
+      const gaps = localeGaps(after);
       // This build compiled its pages before it rendered them.
       const moved = [...paths].filter((path) => {
         const built = pageMessages(before, path);
         return Object.keys(pageMessages(after, path)).some((key) => !(key in built));
       });
+      const unreadable = own.flatMap((page) =>
+        page.problems.map((problem) => `${page.path}: ${problem}`),
+      );
+      if (options.status === "live") {
+        const reasons = [
+          ...gaps.map(describeGap),
+          ...unreadable.map((problem) => `  ${problem}`),
+          ...(moved.length === 0
+            ? []
+            : [
+                `  ${file} now lists translated messages on ${moved.join(", ")}. Commit it and build again.`,
+              ]),
+        ];
+        if (reasons.length > 0)
+          unpublishable.push(
+            [
+              `"${language}" is live, but its pages are not ready. Fix them in ${file}, or set status: "draft":`,
+              ...reasons,
+            ].join("\n"),
+          );
+        continue;
+      }
+      for (const problem of unreadable) problems.add(problem);
+      if (gaps.length > 0)
+        logger?.warn(
+          [
+            `[pagegraph] ${language}: ${gaps.length} messages show English. Fix them in ${file}:`,
+            ...gaps.map(describeGap),
+          ].join("\n"),
+        );
       if (moved.length > 0)
         logger?.warn(
           `[pagegraph] ${language}: ${file} now lists translated messages on ${moved.join(", ")}. Build again to include them.`,
         );
     }
+    for (const problem of problems) logger?.warn(`[pagegraph] ${problem}`);
+    if (unpublishable.length > 0) throw new Error(`[pagegraph] ${unpublishable.join("\n")}`);
   };
 
-  return { plugin, persistCopy };
+  const persistCopy = async (json: string): Promise<void> => {
+    try {
+      await updateLanguages(json);
+      verified = "complete";
+    } catch (cause) {
+      verified = { failure: cause };
+      throw cause;
+    }
+  };
+
+  /** Prerendering may be off, or told to ignore errors; a live language must not ship unchecked. */
+  const requireVerified: Plugin = {
+    name: "pagegraph:live-languages",
+    enforce: "post",
+    buildApp: {
+      order: "post",
+      async handler() {
+        const live = [...(languages?.translated ?? [])].flatMap(([language, { status }]) =>
+          status === "live" ? [language] : [],
+        );
+        if (live.length === 0 || verified === "complete") return;
+        if (verified !== "pending") throw verified.failure;
+        throw new Error(
+          `[pagegraph] "${live.join('", "')}" is live, but this build never read its pages. In vite.config.ts, turn on tanstackStart's prerender, pass it pages: graph.prerenderPages, and list pagegraph() after tanstackStart().`,
+        );
+      },
+    },
+  };
+
+  return { plugins: [plugin, requireVerified], persistCopy };
 }

@@ -67,4 +67,8 @@ export const CaptureBundle = Schema.Struct({
   heads: Schema.Array(
     Schema.Struct({ path: Schema.String, title: Schema.String, description: Schema.String }),
   ),
+  /** Twins in the site's other published languages. */
+  translations: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ path: Schema.String, markdown: Schema.String })),
+  ),
 });

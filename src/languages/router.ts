@@ -9,12 +9,20 @@ import type { AnyRoute, AnyRouter, LocationRewrite } from "@tanstack/react-route
 import { matchLanguage, type LanguageMatch, type LanguageRuntime } from "../react/language";
 import { MESSAGE_KEY_LENGTH } from "./key";
 import { joinLanguage, pagePath, routerBase, splitLanguage } from "./paths";
+import type { PublishedPage } from "./published";
 import { translationRuntime } from "./runtime";
 
-/** What the server sends a translated page. English pages send nothing. */
+/** What the server sends a translated page. */
 export interface LanguagePacket {
   readonly language: string;
+  readonly draft: boolean;
   readonly messages: Record<string, string>;
+}
+
+/** What the server sends with a page; a page in the only published language needs nothing. */
+export interface PagePacket {
+  readonly translation?: LanguagePacket;
+  readonly published?: PublishedPage;
 }
 
 /** A translated language's pages, each with a loader for its translations. */
@@ -32,9 +40,9 @@ const routerLanguage = (match: LanguageMatch) => matchLanguage(match) as RouterL
 const boundRoots = new WeakSet<object>();
 
 /**
- * Every navigation, preload and server request loads its page's translations first, and every
- * translated page is a draft. The route tree is shared by requests, so both read the language from
- * the router's own context.
+ * Every navigation, preload and server request loads its page's translations first, and a draft's
+ * head says `noindex` however the page builds it. The route tree is shared by requests, so both
+ * read the language from the router's own context.
  */
 function bindRoot({ options }: AnyRoute): void {
   if (boundRoots.has(options)) return;
@@ -48,7 +56,7 @@ function bindRoot({ options }: AnyRoute): void {
   };
   options.head = async (page) => {
     const declared = (await head?.(page)) ?? {};
-    if (routerLanguage(page.match)?.load === undefined) return declared;
+    if (routerLanguage(page.match)?.draft !== true) return declared;
     return {
       ...declared,
       meta: [...(declared.meta ?? []), { name: "robots", content: "noindex" }],
@@ -62,7 +70,7 @@ export function setRuntime(router: AnyRouter, pagegraph: LanguageRuntime): void 
 
 export function bindLanguage(
   router: AnyRouter,
-  { language, messages }: LanguagePacket,
+  { language, draft, messages }: LanguagePacket,
   pages: LanguagePages,
 ): void {
   const isTranslated = (pathname: string): boolean => Object.hasOwn(pages, pagePath(pathname));
@@ -76,7 +84,13 @@ export function bindLanguage(
       : href;
   };
   const runtime: RouterLanguage = {
-    ...translationRuntime({ language, messages, keyLength: MESSAGE_KEY_LENGTH, path: publicPath }),
+    ...translationRuntime({
+      language,
+      draft,
+      messages,
+      keyLength: MESSAGE_KEY_LENGTH,
+      path: publicPath,
+    }),
     async load(path) {
       const page = pages[pagePath(path)];
       // Ids are hashes of the English, so pages can share one dictionary.

@@ -6,9 +6,10 @@ import type { ResolvedConfig } from "vite";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { SeoGraph } from "../../src/core/graph";
+import { decodeLocale, encodeLocale } from "../../src/languages/locale-file";
 import { messageId } from "../../src/languages/message";
 import { resolveLanguages } from "../../src/tanstack-start/languages/config";
-import { languagesPlugin } from "../../src/tanstack-start/languages/plugin";
+import { languagesPlugin, openGraphLocale } from "../../src/tanstack-start/languages/plugin";
 
 let root: string;
 const logger = { info: vi.fn(), warn: vi.fn() };
@@ -18,25 +19,26 @@ const graph: SeoGraph = {
   ]),
   edges: [],
 };
-const capture = (...sources: Array<string>): string =>
+const capture = (...sources: Array<string>): string => captureWith([], ...sources);
+const captureWith = (problems: Array<string>, ...sources: Array<string>): string =>
   JSON.stringify({
     pages: [
       {
         path: "/pricing",
         messages: sources.map((source) => ({ id: messageId([source]), source })),
-        problems: [],
+        problems,
       },
     ],
   });
 
 /** What a prerendering build does once it has read the pages. */
-const persist = async (json: string): Promise<void> => {
-  const { plugin, persistCopy } = languagesPlugin({
-    languages: resolveLanguages({ default: "en", es: { status: "draft", pages: ["/pricing"] } }),
+const prepare = async (json: string, status: "draft" | "live") => {
+  const { plugins, persistCopy } = languagesPlugin({
+    languages: resolveLanguages({ default: "en", es: { status, pages: ["/pricing"] } }),
     graphEnvironment: "graph",
     graph: async () => graph,
   });
-  (plugin.configResolved as (config: ResolvedConfig) => void)({
+  (plugins[0]?.configResolved as (config: ResolvedConfig) => void)({
     root,
     command: "build",
     logger,
@@ -44,7 +46,20 @@ const persist = async (json: string): Promise<void> => {
   } as unknown as ResolvedConfig);
   await mkdir(join(root, "dist/__pagegraph"), { recursive: true });
   await writeFile(join(root, "dist/__pagegraph/languages.json"), json);
-  await persistCopy(json);
+  const { handler } = plugins[1]?.buildApp as { handler: () => Promise<void> };
+  return { persistCopy: () => persistCopy(json), finishBuild: handler };
+};
+const persist = async (json: string, status: "draft" | "live" = "draft"): Promise<void> =>
+  (await prepare(json, status)).persistCopy();
+const translate = async (translations: Record<string, string>): Promise<void> => {
+  const locale = decodeLocale(await readFile(file(), "utf8"));
+  const messages = Object.fromEntries(
+    Object.entries(locale.messages).map(([id, message]) => [
+      id,
+      { ...message, translation: translations[message.source] ?? "" },
+    ]),
+  );
+  await writeFile(file(), encodeLocale({ ...locale, messages }));
 };
 const file = () => join(root, "pagegraph/locales/es.json");
 
@@ -79,4 +94,59 @@ it("finishes the build on a read-only checkout and says the file is out of date"
   await persist(capture("Plans", "Sell"));
   expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("this checkout is read-only"));
   expect(await readFile(file(), "utf8")).not.toContain("Sell");
+});
+
+it("publishes a live language only when every message on its pages is translated", async () => {
+  await translate({ Buy: "Comprar" });
+  await expect(persist(capture("Plans", "Buy"), "live")).rejects.toThrow(
+    '"Plans" (/pricing): no translation',
+  );
+  await translate({ Buy: "Comprar {name}", Plans: "Planes" });
+  await expect(persist(capture("Plans", "Buy"), "live")).rejects.toThrow(
+    '"Buy" (/pricing): invalid translation: expected placeholders none, found {name}',
+  );
+  await translate({ Buy: "Comprar", Plans: "Planes" });
+  await persist(capture("Plans", "Buy"), "live");
+  await expect(
+    persist(captureWith(["src/plans.tsx:3: a number in <T>"], "Plans", "Buy"), "live"),
+  ).rejects.toThrow("/pricing: src/plans.tsx:3: a number in <T>");
+  // Only the page's own copy counts.
+  await persist(capture("Plans"), "live");
+});
+
+it("records what is missing before it fails, so the author can fill it in", async () => {
+  await translate({ Plans: "Planes" });
+  await expect(persist(capture("Plans", "Sell"), "live")).rejects.toThrow('"Sell" (/pricing)');
+  expect(await readFile(file(), "utf8")).toContain('"Sell"');
+});
+
+it("fails a live build that shipped a page before learning its messages", async () => {
+  await translate({ Plans: "Planes", Buy: "Comprar" });
+  await persist(capture("Plans"), "live");
+  await expect(persist(capture("Plans", "Buy"), "live")).rejects.toThrow("build again");
+  await persist(capture("Plans", "Buy"), "live");
+});
+
+it("never ends a live build that did not check its pages", async () => {
+  const live = await prepare(capture("Plans", "Buy"), "live");
+  await expect(live.finishBuild()).rejects.toThrow("never read its pages");
+  // Start can be told to ignore a prerender error.
+  await expect(live.persistCopy()).rejects.toThrow("no translation");
+  await expect(live.finishBuild()).rejects.toThrow("no translation");
+  await (await prepare(capture("Plans"), "draft")).finishBuild();
+  await translate({ Plans: "Planes", Buy: "Comprar" });
+  const ready = await prepare(capture("Plans", "Buy"), "live");
+  await ready.persistCopy();
+  await ready.finishBuild();
+});
+
+it.each([
+  ["en", "en_US"],
+  ["en-GB", "en_GB"],
+  ["de", "de_DE"],
+  ["pt", "pt_BR"],
+  ["es-419", "es_LA"],
+  ["zh-Hant", "zh_TW"],
+])("names %s %s in Open Graph", (language, locale) => {
+  expect(openGraphLocale(language)).toBe(locale);
 });

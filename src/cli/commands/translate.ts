@@ -381,6 +381,7 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
       stopped !== undefined || Option.isNone(key)
         ? { translated: 0, rejected: [] }
         : yield* runTranslations({
+            language,
             batches: plan.batches,
             system,
             ledger,

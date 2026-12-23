@@ -22,12 +22,15 @@ const REASONING_TOKENS = 4000;
 export const languageName = (tag: string): string =>
   new Intl.DisplayNames(["en"], { type: "language" }).of(tag) ?? tag;
 
+/** The plural branches a translation into `tag` needs. */
+export const pluralCategories = (tag: string): ReadonlyArray<string> =>
+  new Intl.PluralRules(tag).resolvedOptions().pluralCategories;
+
 export function translationInstructions(
   from: string,
   to: string,
   { style, glossary = {} }: TranslateOptions = {},
 ): string {
-  const categories = new Intl.PluralRules(to).resolvedOptions().pluralCategories;
   const terms = Object.entries(glossary);
   return [
     `Translate website copy from ${languageName(from)} into ${languageName(to)} (${to}).`,
@@ -44,7 +47,7 @@ export function translationInstructions(
     "",
     "Placeholders:",
     "- Keep every <0>…</0>, <1/>, {name} and {fact:id} exactly once, with the same nesting. Move them where the grammar needs them. Never translate the text inside braces.",
-    `- A plural reads {count, plural, one {# icon} other {# icons}}. Keep its name, and write a branch for each of: ${categories.join(", ")}. # is the number.`,
+    `- A plural reads {count, plural, one {# icon} other {# icons}}. Keep its name, and write a branch for each of: ${pluralCategories(to).join(", ")}. # is the number.`,
     "- Keep a backslash before a literal {, } or \\, and before < when a digit follows.",
     ...(style === undefined ? [] : ["", "Style:", style]),
     ...(terms.length === 0

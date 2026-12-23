@@ -13,6 +13,8 @@ interface Script {
   readonly faults?: Readonly<Record<string, "kill" | "cut" | 401 | 402 | 500>>;
   /** Dollars reported for each call. `null` leaves the cost out. */
   readonly cost?: number | null;
+  /** Dollars charged to the account's own provider key instead. */
+  readonly upstreamCost?: number;
   readonly offline?: boolean;
   /** Translations the decision model calls different in amount. */
   readonly changedMeaning?: ReadonlyArray<string>;
@@ -57,6 +59,16 @@ const complete = (content: string) => ({
     completion_tokens: 200,
     total_tokens: 1200,
     ...(script.cost === null ? {} : { cost: script.cost ?? 0.004 }),
+    ...(script.upstreamCost === undefined
+      ? {}
+      : {
+          is_byok: true,
+          cost_details: {
+            upstream_inference_cost: script.upstreamCost,
+            upstream_inference_prompt_cost: script.upstreamCost,
+            upstream_inference_completions_cost: 0,
+          },
+        }),
   },
 });
 

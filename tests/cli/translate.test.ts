@@ -281,6 +281,20 @@ describe("pagegraph translate", { timeout: 60_000 }, () => {
     });
   });
 
+  it("wants every plural branch the language has", () => {
+    const source = "{n, plural, one {# icon} other {# icons}}";
+    const partial = "{n, plural, one {# icono} other {# iconos}}";
+    const full = "{n, plural, one {# icono} many {# de iconos} other {# iconos}}";
+    build({
+      "/pricing": [[{ plural: "n", branches: { one: "# icon", other: "# icons" } }]],
+      "/about": about,
+    });
+    script({ answers: { [source]: [partial, full] } });
+    expect(run(["translate", "--page", "/pricing"]).status).toBe(0);
+    expect(messages()[source]?.translation).toBe(full);
+    expect(calls()[1]?.user.copy[0]?.rejected?.problem).toBe("{n, plural} has no branch for many");
+  });
+
   it("asks again after an unreadable reply and counts what it may have cost", () => {
     script({ faults: { "1": "cut" } });
     const result = run(["translate", "--page", "/about", "--json"]);
@@ -314,6 +328,13 @@ describe("pagegraph translate", { timeout: 60_000 }, () => {
     const result = run(["translate", "--max-cost", "0.06", "--json"]);
     expect(calls()).toHaveLength(1);
     expect(result.json()).toMatchObject({ usage: { calls: 1, unreported: 1 } });
+  });
+
+  it("counts what the account's own provider key is charged", () => {
+    script({ cost: 0, upstreamCost: 0.05 });
+    const result = run(["translate", "--max-cost", "0.06", "--json"]);
+    expect(calls()).toHaveLength(1);
+    expect(result.json()).toMatchObject({ usage: { cost: 0.05, unreported: 0 } });
   });
 
   it.each([401, 402] as const)("stops at once when the provider answers %s", (status) => {

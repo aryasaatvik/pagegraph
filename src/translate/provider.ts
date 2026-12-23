@@ -111,13 +111,16 @@ export function openRouterTranslator(options: {
       OpenRouterLanguageModel.withConfigOverride({ max_tokens: maxTokens }),
       Effect.provide(layer),
       Effect.map(({ value, usage, content }) => {
-        const finish = content.find((part) => part.type === "finish");
+        const reported = content.find((part) => part.type === "finish")?.metadata.openrouter?.usage;
+        // With the account's own provider key, `cost` leaves out what that provider charges.
+        const upstream =
+          reported?.is_byok === true ? reported.cost_details?.upstream_inference_cost : 0;
         return {
           translations: value.translations,
           usage: {
             inputTokens: usage.inputTokens.total ?? 0,
             outputTokens: usage.outputTokens.total ?? 0,
-            cost: finish?.metadata.openrouter?.usage?.cost ?? undefined,
+            cost: reported?.cost == null || upstream == null ? undefined : reported.cost + upstream,
           },
         };
       }),

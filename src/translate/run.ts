@@ -9,9 +9,14 @@ import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 
-import { translationProblem } from "../languages/message";
+import { parseMessage, translationProblem, type TranslationNode } from "../languages/message";
 import type { PendingMessage, TranslationBatch } from "./plan";
-import { translationPrompt, type Rejection, type TranslationPrompt } from "./prompt";
+import {
+  pluralCategories,
+  translationPrompt,
+  type Rejection,
+  type TranslationPrompt,
+} from "./prompt";
 import { costBound, type CallUsage, type Ledger } from "./spend";
 
 export interface TranslationReply {
@@ -50,7 +55,28 @@ const isRefused = ({ reason }: AiError.AiError): boolean => {
 const isUnreadable = ({ reason }: AiError.AiError): boolean =>
   reason._tag === "StructuredOutputError" || reason._tag === "InvalidOutputError";
 
+/** A branch the language needs and the translation lacks. The page would fall back to `other`. */
+const pluralProblem = (language: string, translation: string): string | undefined => {
+  const visit = (nodes: ReadonlyArray<TranslationNode>): string | undefined => {
+    for (const node of nodes) {
+      if (typeof node === "string") continue;
+      if ("element" in node) {
+        const problem = visit(node.children);
+        if (problem !== undefined) return problem;
+      } else if ("plural" in node) {
+        const { plural, branches } = node;
+        const missing = pluralCategories(language).filter((name) => !Object.hasOwn(branches, name));
+        if (missing.length > 0)
+          return `{${plural}, plural} has no branch for ${missing.join(", ")}`;
+      }
+    }
+    return undefined;
+  };
+  return visit(parseMessage(translation));
+};
+
 const checkReply = (
+  language: string,
   pending: ReadonlyArray<PendingMessage>,
   reply: TranslationReply,
 ): {
@@ -67,7 +93,7 @@ const checkReply = (
         ? "the reply translated it twice"
         : translation === ""
           ? "the reply left it out"
-          : translationProblem(source, translation);
+          : (translationProblem(source, translation) ?? pluralProblem(language, translation));
     if (problem === undefined) accepted.set(id, translation);
     else rejections.set(id, { translation, problem });
   }
@@ -75,6 +101,7 @@ const checkReply = (
 };
 
 export const runTranslations = Effect.fn("Translate.run")(function* (options: {
+  readonly language: string;
   readonly batches: ReadonlyArray<TranslationBatch>;
   readonly system: string;
   readonly ask: Ask;
@@ -85,7 +112,7 @@ export const runTranslations = Effect.fn("Translate.run")(function* (options: {
     translations: ReadonlyMap<string, string>,
   ) => Effect.Effect<void>;
 }) {
-  const { batches, system, ask, ledger, save } = options;
+  const { language, batches, system, ask, ledger, save } = options;
   let translated = 0;
   let stopped: string | undefined;
   const rejected: Array<RejectedMessage> = [];
@@ -133,7 +160,7 @@ export const runTranslations = Effect.fn("Translate.run")(function* (options: {
         stopped ??= `The next call could pass the $${ledger.limit} limit.`;
         return;
       }
-      const checked = checkReply(pending, result.success);
+      const checked = checkReply(language, pending, result.success);
       if (checked.accepted.size > 0) yield* saving.withPermit(save(pending, checked.accepted));
       translated += checked.accepted.size;
       rejections = checked.rejections;

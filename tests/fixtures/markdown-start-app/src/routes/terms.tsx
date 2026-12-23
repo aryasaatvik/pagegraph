@@ -8,8 +8,11 @@ export const Route = createFileRoute("/terms")({
     markdown: "source",
     seo: {
       kind: "page",
-      robots: "noindex, follow",
-      head: { title: "Terms of service", description: "What you agree to." },
+      head: {
+        title: "Terms of service",
+        description: "What you agree to.",
+        robots: "noindex, follow",
+      },
     },
   },
   head: seo.head,

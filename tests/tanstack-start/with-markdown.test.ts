@@ -172,6 +172,12 @@ describe("a page with a twin", () => {
     expect(await robots("/private")).toBe("noindex");
     expect(await robots("/private.md")).toBe("noindex");
     expect(await robots("/pricing")).toBeNull();
+    // As in the page's own meta tag, the head's value wins over the route's.
+    const [home] = runtime.graph.nodes;
+    const { head } = home!;
+    home!.head = Object.assign({}, head, { robots: "noindex" });
+    expect(await robots("/")).toBe("noindex");
+    home!.head = head;
     runtime.site.indexable = false;
     expect(await robots("/pricing")).toBe("noindex");
   });

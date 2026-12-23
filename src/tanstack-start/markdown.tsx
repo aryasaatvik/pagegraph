@@ -215,7 +215,7 @@ const describeTwin = (headers: Headers, page: SeoNode): void => {
   headers.append("link", `<${urlPath(page.head?.canonicalPath ?? page.path)}>; rel="canonical"`);
   // Markdown has no robots meta tag, so the page's policy travels as a header. An indexable page's
   // twin names its canonical instead: `noindex` here would apply to the page's own URL.
-  const robots = (page.policy.robots ?? "").toLowerCase().split(/[\s,]+/);
+  const robots = (page.head?.robots ?? page.policy.robots ?? "").toLowerCase().split(/[\s,]+/);
   if (!seoSite().indexable || robots.includes("noindex") || robots.includes("none"))
     headers.set("x-robots-tag", "noindex");
 };

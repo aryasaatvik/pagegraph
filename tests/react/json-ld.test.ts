@@ -19,7 +19,7 @@ describe("WebSite JSON-LD", () => {
   it("declares a SearchAction only for a site with a search page", () => {
     for (const website of [undefined, {}]) {
       const schema = createSeo({ ...config, website }).generateWebsiteSchema();
-      expect(schema).toMatchObject({ "@type": "WebSite", url: "https://example.com" });
+      expect(schema).toMatchObject({ "@type": "WebSite", url: "https://example.com/" });
       expect(schema).not.toHaveProperty("potentialAction");
     }
     const website = { searchPath: "/search?q={search_term_string}" };

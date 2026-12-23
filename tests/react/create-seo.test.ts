@@ -1,7 +1,13 @@
 import type { AnyRouteMatch } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
-import { buildSeoGraph, type OgImageNode, type RouteSeo } from "../../src/core";
+import {
+  buildSeoGraph,
+  pageUrl,
+  renderSitemap,
+  type OgImageNode,
+  type RouteSeo,
+} from "../../src/core";
 import { createSeo, defineJsonLd, type SeoPageHead } from "../../src/react";
 
 const routeMatch = (pathname: string): AnyRouteMatch =>
@@ -392,5 +398,44 @@ describe("article pages", () => {
       headline: "A better post",
       image: "https://example.com/blog.png",
     });
+  });
+});
+
+describe("the home page URL", () => {
+  it("is the same in the canonical, og:url, sitemap and JSON-LD", () => {
+    const origin = "https://example.com";
+    const seo = createSeo({
+      origin,
+      site: {
+        name: "Example",
+        logo: "/logo.png",
+        publisherLogo: "/logo.png",
+        defaultAuthor: { name: "Team" },
+      },
+      organization: { description: "Example", sameAs: [] },
+    });
+    const match = routeMatch("/");
+    const head = seo.seoHead(
+      { match, matches: [match] },
+      { title: "Home", description: "The home page." },
+    );
+    const home = pageUrl(origin, "/");
+    expect(home).toBe("https://example.com/");
+    expect(head.links).toEqual([{ rel: "canonical", href: home }]);
+    expect(head.meta).toContainEqual({ property: "og:url", content: home });
+    expect(seo.generateOrganizationSchema()).toMatchObject({ url: home });
+    expect(seo.generateWebsiteSchema()).toMatchObject({ url: home });
+
+    const sitemap = { priority: 1, changeFrequency: "daily" } as const;
+    const graph = buildSeoGraph({
+      origin,
+      routeTree: {
+        options: {},
+        children: [{ options: { path: "/", staticData: { seo: { kind: "page", sitemap } } } }],
+      },
+    });
+    const xml = renderSitemap(graph, { origin, indexable: true });
+    expect(xml).toContain(`<loc>${home}</loc>`);
+    expect(xml).toContain("<changefreq>daily</changefreq>");
   });
 });

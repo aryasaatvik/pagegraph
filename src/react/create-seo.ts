@@ -13,6 +13,7 @@ import type { AnyRouteMatch, MetaDescriptor } from "@tanstack/react-router";
 import { applyTitleTemplate, type SeoPageHead } from "../core/declare";
 
 import { resolveOgImage } from "../core/graph";
+import { pageUrl } from "../core/page-url";
 import { twinPath } from "../markdown/twin";
 
 import { resolveCrumbTrail } from "./breadcrumbs";
@@ -68,7 +69,7 @@ export function createSeo(config: SeoConfig): Seo {
 
   const seoHead = (ctx: SeoHeadCtx, instance: SeoPageHead): SeoHead => {
     const pathname = normalizePathname(ctx.match.pathname);
-    const canonical = `${origin}${instance.canonicalPath ?? pathname}`;
+    const canonical = pageUrl(origin, instance.canonicalPath ?? pathname);
     const title = applyTitleTemplate(ctx.match.staticData.seo?.titleTemplate, instance.title);
     const resolvedOgTitle = instance.ogTitle ?? title;
     const resolvedOgDescription = instance.ogDescription ?? instance.description;

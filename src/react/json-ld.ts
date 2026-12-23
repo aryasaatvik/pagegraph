@@ -33,6 +33,7 @@ import {
   type JsonLdEntry,
 } from "./json-ld-composition";
 import type { ArticleType, SeoFaq } from "../core/declare";
+import { pageUrl } from "../core/page-url";
 import { absoluteUrl, type SeoConfig } from "./site";
 
 export interface ServiceParams {
@@ -95,6 +96,7 @@ export interface JsonLd {
 
 export function createJsonLd(config: SeoConfig): JsonLd {
   const { origin, site, organization, website } = config;
+  const homeUrl = pageUrl(origin, "/");
   const organizationId = `${origin}/#organization`;
   const websiteId = `${origin}/#website`;
   const entityIds = { organization: organizationId, website: websiteId };
@@ -105,7 +107,7 @@ export function createJsonLd(config: SeoConfig): JsonLd {
     "@id": organizationId,
     name: site.name,
     ...(organization.legalName === undefined ? {} : { legalName: organization.legalName }),
-    url: origin,
+    url: homeUrl,
     logo: absoluteUrl(origin, site.logo),
     description: organization.description,
     sameAs: [...organization.sameAs],
@@ -133,7 +135,7 @@ export function createJsonLd(config: SeoConfig): JsonLd {
     "@type": "WebSite",
     "@id": websiteId,
     name: site.name,
-    url: origin,
+    url: homeUrl,
     publisher: jsonLdRef(organizationId),
     ...(website?.searchPath === undefined
       ? {}
@@ -157,7 +159,7 @@ export function createJsonLd(config: SeoConfig): JsonLd {
     serviceType: params.serviceType,
     provider: {
       "@type": "Organization",
-      ...(params.provider === undefined ? { "@id": organizationId, url: origin } : {}),
+      ...(params.provider === undefined ? { "@id": organizationId, url: homeUrl } : {}),
       name: params.provider ?? site.name,
     },
     areaServed: params.areaServed ?? "Worldwide",
@@ -187,7 +189,7 @@ export function createJsonLd(config: SeoConfig): JsonLd {
       "@type": "ListItem",
       position: index + 1,
       name: item.name,
-      item: `${origin}${item.url}`,
+      item: pageUrl(origin, item.url),
     })),
   });
 
@@ -203,7 +205,7 @@ export function createJsonLd(config: SeoConfig): JsonLd {
       "@type": "ListItem",
       position: index + 1,
       name: item.name,
-      url: `${origin}${item.url}`,
+      url: pageUrl(origin, item.url),
     })),
   });
 

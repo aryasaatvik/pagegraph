@@ -6,6 +6,7 @@
  */
 
 import type { SeoEdge, SeoGraph, SeoNode } from "./graph";
+import { pageUrl } from "./page-url";
 
 export interface ProjectionConfig {
   origin: string;
@@ -69,11 +70,6 @@ export function isSitemapEligible(node: SeoNode): boolean {
   if (!node.policy.sitemap) return false; // false or absent
   if (node.path.includes("$")) return false;
   return true;
-}
-
-/** Canonical absolute URL for a node under the given origin. */
-function urlForNode(origin: string, node: SeoNode): string {
-  return node.path === "/" ? origin : `${origin}${node.path}`;
 }
 
 /**
@@ -150,7 +146,7 @@ export function renderSitemap(graph: SeoGraph, cfg: ProjectionConfig): string {
   const seen = new Set<string>();
   const entries: Array<string> = [];
   for (const node of [...staticNodes, ...instanceNodes]) {
-    const url = urlForNode(cfg.origin, node);
+    const url = pageUrl(cfg.origin, node.path);
     const key = url.toLowerCase().replace(/\/$/, "");
     if (seen.has(key)) continue;
     seen.add(key);

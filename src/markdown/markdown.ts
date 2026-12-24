@@ -94,6 +94,48 @@ export const markdown: MarkdownWriter = {
   },
 };
 
+type Cell = Message | string;
+
+/**
+ * Capture only requires equal public cell counts, so human-only cells can leave rows uneven.
+ * Keep public cells in their columns and give human-only cells columns beside the cell they follow.
+ * Rows that are already even stay as they are, so recorded claim answers remain valid.
+ */
+function alignHumanCells(
+  rows: ReadonlyArray<ReadonlyArray<Cell>>,
+  isHuman: (cell: Cell) => boolean,
+): ReadonlyArray<ReadonlyArray<Cell>> {
+  if (rows.every((row) => row.length === rows[0]?.length)) return rows;
+  const publicCounts = new Set(
+    rows.map((row) => row.filter((cell) => !isHuman(cell)).length).filter((count) => count > 0),
+  );
+  // Uneven public cells are an authoring error; leave them for the writer to reject.
+  if (publicCounts.size > 1) return rows;
+  const [publicCount = 0] = publicCounts;
+  // Group 0 holds human-only cells before the first public cell; each later group starts with one.
+  const grouped = rows.map((row) => {
+    if (row.every(isHuman))
+      return row.length === publicCount ? [[], ...row.map((cell) => [cell])] : undefined;
+    const groups: Array<Array<Cell>> = [[]];
+    for (const cell of row) {
+      if (isHuman(cell)) groups.at(-1)?.push(cell);
+      else groups.push([cell]);
+    }
+    return groups;
+  });
+  const pad = (cells: ReadonlyArray<Cell>, width: number): Array<Cell> =>
+    Array.from({ length: width }, (_, index) => cells[index] ?? "");
+  const groupWidths = Array.from({ length: publicCount + 1 }, (_, index) =>
+    Math.max(0, ...grouped.map((groups) => groups?.[index]?.length ?? 0)),
+  );
+  const aligned = rows.map(
+    (row, index) =>
+      grouped[index]?.flatMap((cells, group) => pad(cells, groupWidths[group] ?? 0)) ?? row,
+  );
+  const width = Math.max(...aligned.map((row) => row.length));
+  return aligned.map((row) => pad(row, width));
+}
+
 const visibleBody = (body: ReadonlyArray<BodyEntry>): ReadonlyArray<BodyEntry> =>
   body.filter(
     (entry) => (entry.type === "message" ? entry.message.audience : entry.audience) !== "humans",
@@ -138,30 +180,45 @@ export function sectionMarkdown(
   options: { includeHumans?: boolean } = {},
 ): string {
   if (options.includeHumans) {
-    const message = (value: Message): Message => ({ ...value, audience: "all" });
+    const humanMessages = new Set<Cell>();
+    const message = (value: Message): Message => {
+      const visible: Message = { ...value, audience: "all" };
+      if (value.audience === "humans") humanMessages.add(visible);
+      return visible;
+    };
     const body = (entries: ReadonlyArray<BodyEntry>): ReadonlyArray<BodyEntry> =>
       entries.map((entry) =>
         entry.type === "message"
           ? { ...entry, message: message(entry.message) }
           : { ...entry, audience: "all" },
       );
-    return sectionMarkdown({
-      ...section,
-      audience: "all",
-      ...(section.title === undefined ? {} : { title: message(section.title) }),
-      body: body(section.body),
-      items: section.items.map((item) => ({
-        ...item,
+    return renderSection(
+      {
+        ...section,
         audience: "all",
-        ...(item.title === undefined ? {} : { title: message(item.title) }),
-        body: body(item.body),
-        cells: item.cells.map(message),
-      })),
-    });
+        ...(section.title === undefined ? {} : { title: message(section.title) }),
+        body: body(section.body),
+        items: section.items.map((item) => ({
+          ...item,
+          audience: "all",
+          ...(item.title === undefined ? {} : { title: message(item.title) }),
+          body: body(item.body),
+          cells: item.cells.map(message),
+        })),
+      },
+      {
+        ...markdown,
+        table: (rows) => markdown.table(alignHumanCells(rows, (cell) => humanMessages.has(cell))),
+      },
+    );
   }
+  return renderSection(section, markdown);
+}
+
+function renderSection(section: SectionDocument, writer: MarkdownWriter): string {
   if (section.audience === "humans") return "";
   const custom = customKinds.get(section.kind);
-  if (custom !== undefined) return custom.markdown(publicSection(section), markdown);
+  if (custom !== undefined) return custom.markdown(publicSection(section), writer);
   const items = section.items.filter((item) => item.audience !== "humans");
   const heading = markdown.heading(2, section.title);
   const body = paragraph(bodyMarkdown(section.body));
@@ -219,7 +276,7 @@ export function sectionMarkdown(
       return (
         heading +
         body +
-        markdown.table(items.map((item) => item.cells.filter((cell) => cell.audience !== "humans")))
+        writer.table(items.map((item) => item.cells.filter((cell) => cell.audience !== "humans")))
       );
     case "code": {
       const code = visibleBody(section.body)

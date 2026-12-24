@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { documentMarkdown } from "../../src/core/index";
+import { defineSectionKind, documentMarkdown, sectionMarkdown } from "../../src/core/index";
 import {
   DocumentProvider,
   ForAgents,
@@ -115,5 +115,100 @@ describe("table authoring at capture", () => {
     expect(documentMarkdown(document, "https://example.com")).toContain(
       "| Plan | Price |\n| --- | --- |",
     );
+  });
+});
+
+const comparison = defineSectionKind({
+  kind: "comparison-table",
+  markdown: (section, md) => md.table(section.items.map((item) => item.cells)),
+});
+
+function humanMarkdown(children: ReactNode) {
+  const [section] = capture(children).sections;
+  if (section === undefined) throw new Error("Table section was not captured");
+  return sectionMarkdown(section, { includeHumans: true });
+}
+
+describe("tables with human-only cells included", () => {
+  it.each(["table", comparison] as const)("keeps public columns aligned", (kind) => {
+    const markdown = humanMarkdown(
+      <Section kind={kind} id="plans">
+        <Section.Item>
+          <T>Plan</T>
+          <T>Price</T>
+          <T>Seats</T>
+        </Section.Item>
+        <Section.Item>
+          <T>Pro</T>
+          <ForHumans>
+            <T>Most popular</T>
+          </ForHumans>
+          <T>$19</T>
+          <T>5</T>
+          <ForHumans>
+            <T>Add more later</T>
+          </ForHumans>
+        </Section.Item>
+        <ForHumans>
+          <Section.Item>
+            <T>Team</T>
+            <T>$49</T>
+            <T>20</T>
+          </Section.Item>
+        </ForHumans>
+      </Section>,
+    );
+    expect(markdown).toBe(
+      [
+        "| Plan |  | Price | Seats |  |",
+        "| --- | --- | --- | --- | --- |",
+        "| Pro | Most popular | $19 | 5 | Add more later |",
+        "| Team |  | $49 | 20 |  |",
+        "",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("pads uneven rows of a human-only table", () => {
+    expect(humanMarkdown(<ForHumans>{invalidTable}</ForHumans>)).toBe(
+      "| Plan | Price |\n| --- | --- |\n| Free | Private price |\n\n",
+    );
+    expect(
+      humanMarkdown(
+        <ForHumans>
+          <Section kind="table" id="uneven">
+            <Section.Item>
+              <T>Plan</T>
+            </Section.Item>
+            <Section.Item>
+              <T>Free</T>
+              <T>$0</T>
+            </Section.Item>
+          </Section>
+        </ForHumans>,
+      ),
+    ).toBe("| Plan |  |\n| --- | --- |\n| Free | $0 |\n\n");
+  });
+
+  it("leaves rows that already have equal cell counts unchanged", () => {
+    expect(
+      humanMarkdown(
+        <Section kind="table" id="plans">
+          <Section.Item>
+            <T>Plan</T>
+            <ForHumans>
+              <T>Badge</T>
+            </ForHumans>
+          </Section.Item>
+          <Section.Item>
+            <ForHumans>
+              <T>New</T>
+            </ForHumans>
+            <T>Pro</T>
+          </Section.Item>
+        </Section>,
+      ),
+    ).toBe("| Plan | Badge |\n| --- | --- |\n| New | Pro |\n\n");
   });
 });

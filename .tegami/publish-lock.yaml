@@ -1,18 +1,10 @@
 core:changelogs:
-  - content: "---\npackages:\n  pagegraph:\n    type: minor\n---\n\n### Publish translated pages\n\nSet `languages: { default: \"en\", es: { status: \"draft\", pages: [\"/pricing\"] } }` in `pagegraph()`\nto preview Spanish at `/es/pricing`. Wrap your router with `localizeRouter` and your server handler\nwith `withLanguages`. If you use `withMarkdown`, the wrappers work in either order.\n\nThe build records messages in `pagegraph/locales/es.json` and lists missing translations.\n`<T>`, `<Title>` and static heads work unchanged. Use `useT` for strings, `translator` for dynamic\nheads, `Var` and `Plural` for runtime values, and `useLanguage` for `Intl` formatters.\n\nDraft pages serve `noindex` and show English where translations are missing. They have no\nMarkdown twins and stay out of the sitemap and `llms.txt`. Once every translation is present,\nvalid, current and approved, set `status: \"live\"` to publish. Otherwise the live build fails.\n\nEach live page has its own canonical URL, `hreflang` links and translated structured data.\nWith `markdown: \"rendered\"`, the Spanish twin is available at `/es/pricing.md`.\n\n`pagegraph check` compares titles and descriptions within each language. Add `--site` to find\none-sided `hreflang` links, drafts in the sitemap or alternates, and canonical URLs that point\nto another language.\n"
-    filename: translated-pages.md
-    v: 0.0.0
-  - content: "---\npackages:\n  pagegraph:\n    type: minor\n---\n\n### Translate and review pages\n\nRun `pagegraph translate --dry-run` to estimate the cost of translating missing and changed copy.\nSet `OPENROUTER_API_KEY` and run `pagegraph translate` to use a model through OpenRouter.\nLimit spending with `--max-cost`. Set a style and glossary per language. For Spanish, use\n`languages.es.translate`.\n\nCompare each translation with the English using `pagegraph translate review`. Add `--meaning` to\nflag possible changes in meaning for closer review. This check approves nothing and blocks\nnothing. Its accuracy was measured only on Spanish.\n\nTo approve the list, repeat the review command with `--approve` and the printed code.\nApproval copies `translation` into `reviewed`. If you edit either field so the texts differ,\nthe translation needs review again.\n\nA translation is stale when the English has changed. On live pages, stale or unreviewed\ntranslations cause both the build and `pagegraph check` to fail. Run `pagegraph translate prune` to remove\ntranslations that no page uses.\n"
-    filename: translate-and-review.md
-    v: 0.0.0
-  - content: "---\npackages:\n  pagegraph:\n    type: minor\n---\n\n### `llms.txt` leaves out `noindex` pages\n\n`llms.txt` and `llms-full.txt` omit pages whose robots value is `noindex` or `none`, even when\nthe route sets `llms`. You can still request the page's Markdown twin.\n"
-    filename: noindex-llms.md
+  - content: "---\npackages:\n  pagegraph:\n    type: patch\n---\n\n### Use `ForHumans` cells in only some table rows\n\nIf only some rows had `ForHumans` cells, generating the page's Markdown failed with\n\"Document table rows need equal, nonempty cells\". PageGraph now fills the gaps with blank cells\nwhen checking claims, including in custom section kinds that use `md.table()`. Public Markdown\nstill leaves out human-only cells, and recorded claim answers stay valid.\n"
+    filename: uneven-human-cells.md
     v: 0.0.0
 core:packages:
   - changelogIds:
-      - translated-pages.md
-      - translate-and-review.md
-      - noindex-llms.md
+      - uneven-human-cells.md
     id: npm:pagegraph
     updated: true
 npm:packages:

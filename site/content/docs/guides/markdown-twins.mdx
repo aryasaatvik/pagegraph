@@ -38,6 +38,10 @@ const page = (
 );
 ```
 
+Inside `<T>`, use only text, `em`, `strong`, `a`, `code`, `br`, `Fact`, `Var` and `Plural`. For a link in a sentence, write `<T>See <a href="/pricing">our plans</a>.</T>`. Page links inside `<T>` stay in the current language when a translation exists. Put text in `<Var>` and keep components outside it.
+
+If copy is missing from a twin, enable the `pagegraph/no-bare-text` oxlint rule. Set its `files` option to check every matching file for unwrapped JSX text, even files that don't import `pagegraph/react`.
+
 Use `defineSectionKind` for custom formatting. Its markdown writer provides `text`, `heading` and `table`:
 
 ```ts
@@ -49,7 +53,11 @@ const comparison = defineSectionKind({
 }); // pass kind={comparison} to Section
 ```
 
-`Section.Item.Link` records a card's destination, while `CaptureAnchor` is the public anchor boundary for router `createLink` integrations. `ForAgents` and `ForHumans` mark audience-specific text, and Markdown excludes human-only content. `messageText` extracts text or inline Markdown for head metadata. The root entry also provides `hashDocument`, `createMarkdownLock`, and the pure `llmsMarkdown` and `llmsSection` string builders.
+`Section.Item.Link` records a card's destination and renders a plain anchor. To stay in the current language, import `createLink` from `@tanstack/react-router` and use `const CardLink = createLink(Section.Item.Link)`. Use `CaptureAnchor` for other router links.
+
+`ForAgents` puts copy in the twin. `ForHumans` keeps it out. To translate a menu or dialog that opens after a click, render `<UnrenderedCopy messages={["Close dialog"]} />` from `pagegraph/react` outside the dialog. List the strings you pass to `t()`. This renders nothing and adds no text to the twin.
+
+`messageText` extracts text or inline Markdown for head metadata. The root entry also provides `hashDocument`, `createMarkdownLock`, and the pure `llmsMarkdown` and `llmsSection` string builders.
 
 ## Declare rendered pages on the route
 
@@ -114,7 +122,60 @@ const graph = pagegraph({
 
 ## Wire the Cloudflare prerender Worker
 
-For Cloudflare, wire the non-deployed prerender Worker to the compiled Start server. Add this to `cloudflare()` alongside the production Worker's configuration:
+The prerender Worker wraps the compiled Start server during the build. Choose the configuration that matches your Cloudflare setup.
+
+### With `cf/config`
+
+Bind assets on the deployed Worker. List pages with twins in `runWorkerFirst`.
+
+```ts
+// cloudflare.config.ts
+import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "app",
+    entrypoint: "./src/server.ts",
+    compatibilityDate: "2026-11-01",
+    compatibilityFlags: ["nodejs_compat"],
+    assets: {
+      htmlHandling: "drop-trailing-slash",
+      runWorkerFirst: ["/", "/pricing", "/guides/*"],
+    },
+    env: { ASSETS: bindings.assets() },
+  },
+});
+```
+
+In `vite.config.ts`, set `markdown.serverEntry` in `pagegraph()` to
+`".cloudflare/output/v0/workers/default/bundle/index.js"`. Keep assets, domains and bindings off the prerender Worker. Skip the Cloudflare plugin when the CLI reads the config under Bun.
+
+```ts
+import { cloudflare } from "@cloudflare/vite-plugin";
+
+const onBun = process.versions.bun !== undefined;
+
+// Add this plugin before tanstackStart() in plugins.
+const worker =
+  !onBun &&
+  cloudflare({
+    viteEnvironment: { name: "ssr" },
+    prerenderWorker: {
+      config: ({
+        entryWorkerConfig: { assets: _assets, domains: _domains, env: _env, ...worker },
+      }) => ({
+        ...worker,
+        name: "app-prerender",
+        entrypoint: "pagegraph/tanstack-start/prerender-worker",
+        env: { TSS_PRERENDERING: { type: "json", value: "true" } },
+      }),
+    },
+  });
+```
+
+### With Wrangler
+
+Add this to `cloudflare()` alongside the production Worker's configuration:
 
 ```ts
 experimental: {
@@ -130,6 +191,8 @@ experimental: {
   },
 },
 ```
+
+### Server entry for both setups
 
 Wrap your Start handler with `withMarkdown` in your server entry.
 
@@ -152,7 +215,7 @@ After prerender, the plugin writes `dist/client/pricing.md` (`/` becomes `index.
 
 An agent can request the Markdown twin at `/pricing` by sending `Accept: text/markdown`.
 
-On Cloudflare, list pages with twins in `assets.run_worker_first`. Otherwise, Cloudflare serves
+With Wrangler, list pages with twins in `assets.run_worker_first`. With `cf/config`, use `assets.runWorkerFirst` as shown above. Otherwise, Cloudflare serves
 the prerendered HTML before your Worker can check `Accept`. Files outside these paths still
 skip the Worker.
 
@@ -177,7 +240,9 @@ On other hosts, set `assets` to a `{ fetch(request) }` object that serves the cl
 
 Both formats send `Vary: Accept` and preserve any `Vary` values your app sets. The HTML response links to the twin in a `Link` header.
 
-At the page URL, Markdown responses send `Cache-Control: private, no-cache` so a CDN that ignores `Vary` won't serve Markdown to browsers. HTML and `/pricing.md` keep their own cache settings.
+At the page URL, Markdown responses send `Cache-Control: private, no-cache`. HTML and `/pricing.md` keep their own cache settings.
+
+A shared cache that ignores `Vary: Accept` can serve HTML to agents or Markdown to people. Include `Accept` in your custom cache key or bypass the cache for Markdown requests.
 
 Twins of `noindex` pages send `X-Robots-Tag: noindex`. If the build isn't indexable, all twins send this header.
 
@@ -196,7 +261,7 @@ export const Route = createFileRoute("/llms.txt")({
 });
 ```
 
-Use `llmsSection()` to include the generated section in your own response. It lists rendered twins and explicitly grouped pages, excluding pages marked `noindex`. Titles and descriptions come from the graph. Links use `markdown.origin`. On a non-indexable build, links use the requesting host or root-relative paths if no host is available.
+Use `llmsSection()` to include the generated section in your own response. It lists rendered twins and explicitly grouped pages, excluding pages marked `noindex`. Titles and descriptions come from the graph. Listings in both `llms.txt` and `llms-full.txt` use the page title without the route's `titleTemplate`. Links use `markdown.origin`. On a non-indexable build, links use the requesting host or root-relative paths if no host is available.
 
 ### Serve llms-full.txt
 

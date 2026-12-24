@@ -60,11 +60,26 @@ Imported from `pagegraph/react`. `createSeo` binds site identity once so route f
 | `ogImage`       | Resolver shared with `pagegraph({ ogImage })` so rendered tags and graph heads agree                                                                |
 | `transformHead` | Last-mile override for every head `seoHead` renders. Runs after the canonical, title template and JSON-LD                                           |
 
+## One Worker on two hosts
+
+Serve crawler files at request time. In each handler, set `const origin = new URL(request.url).origin`
+and `const site = { origin, indexable: origin === "https://example.com" }`. Return
+`robotsTxt(site)`, `sitemapXml(site)`, `llmsTxt(site)({ request })` or `llmsFullTxt(site)({ request })`
+for the corresponding file. A handler that receives only the request context uses the build's indexability.
+
+On the second host, send `X-Robots-Tag: noindex` on every HTML response, including prerendered pages.
+Set `robots: { crawlWhenNotIndexable: true }` in `pagegraph()` so crawlers can read the header.
+With `indexable: false`, `robots.txt` omits the sitemap link. The sitemap and both LLM files remain available.
+
 ## Route declaration
 
-The route's `staticData.seo` accepts these policy fields: `kind`, `crumb`, `sitemap` (or `false`), `robots`, `related`, `link`, `redirectTo`, `modifiedAt` and `titleTemplate`. `head` holds the full `title` and `description`, plus optional `faqs`, `article`, `service`, `itemList`, `jsonLd`, `ogTitle`, `canonicalPath`, `breadcrumbs` and `image`. `crumb` accepts `(match) => string` for dynamic segments. `sitemap.changeFrequency` accepts every value the sitemap protocol defines, `always` to `never`. `article.type` is `"Article"` (default), `"BlogPosting"` or `"NewsArticle"`. `staticData.markdown` is `"rendered"` or `"source"`, and `staticData.llms` sets the llms.txt group.
+The route's `staticData.seo` accepts these policy fields: `kind`, `crumb`, `sitemap` (or `false`), `robots`, `related`, `link`, `redirectTo`, `modifiedAt` and `titleTemplate`. `head` holds the full `title` and `description`, plus optional `keywords`, `faqs`, `article`, `service`, `itemList`, `jsonLd`, `ogTitle`, `canonicalPath`, `breadcrumbs` and `image`. `crumb` accepts `(match) => string` for dynamic segments. `sitemap.changeFrequency` accepts every value the sitemap protocol defines, `always` to `never`. `article.type` is `"Article"` (default), `"BlogPosting"` or `"NewsArticle"`. `staticData.markdown` is `"rendered"` or `"source"`, and `staticData.llms` sets the llms.txt group.
 
 Write `staticData` as an object literal and `head: seo.head`. The coverage gate reads both keys statically, and a helper call would make TanStack infer `any` search and loader types for the route tree.
+
+For a plain `head` object, PageGraph translates `keywords` and `article.tags` along with the title, description and FAQs. It leaves your own `jsonLd` text unchanged. To translate that text or fill in values, use a function such as `head: (t) => ({ title: t("Pricing"), description: t("Plans from ${price}", { price: 9 }) })`. It must depend only on `t`. Only text passed to `t` is translated. In a route's dynamic `head`, use `pageLanguage(match)` from `pagegraph/react` for `Intl` formatters.
+
+Collection pages inherit the route's `robots`. With `noindex`, they stay out of the sitemap, `llms.txt` and `llms-full.txt`. If you also declare a sitemap policy, `pagegraph check` reports `sitemap-noindex-contradiction`. Remove the policy or set `sitemap: false`.
 
 ## defineSeoConfig fields
 

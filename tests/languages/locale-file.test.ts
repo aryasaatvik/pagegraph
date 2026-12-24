@@ -203,6 +203,8 @@ it("writes a page list on one line only when it fits", () => {
       messages: { a: { source: "A", translation: "", reviewed: "", pages } },
     });
   expect(list(["/a", "/b"])).toContain('      "pages": ["/a", "/b"]\n');
+  const bracketed = list(["/docs/[draft]", "/a]"]);
+  expect(bracketed).toContain('      "pages": ["/docs/[draft]", "/a]"]\n');
   const long = Array.from({ length: 12 }, (_, index) => `/a-longer-path/${index}`);
   expect(list(long)).toContain('      "pages": [\n        "/a-longer-path/0",\n');
   expect(decodeLocale(list(long)).messages["a"]?.pages).toEqual(long);

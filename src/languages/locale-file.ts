@@ -43,7 +43,7 @@ const LINE_WIDTH = 100;
 
 export const encodeLocale = (locale: LocaleFile): string =>
   `${JSON.stringify(locale, null, 2)}\n`.replace(
-    /^( +"pages": )(\[\n[^\]]*\])/gm,
+    /^( +"pages": )(\[\n[^]*?\n +\])/gm,
     (list, key: string, pages: string) => {
       const line = `${key}[${(JSON.parse(pages) as Array<string>).map((page) => JSON.stringify(page)).join(", ")}]`;
       return line.length <= LINE_WIDTH ? line : list;

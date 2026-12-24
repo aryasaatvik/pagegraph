@@ -37,24 +37,28 @@ export interface TranslationModel {
   readonly parameters: ReadonlyArray<string>;
 }
 
-/** The public model list, which needs no key. */
-export const fetchModels = Effect.gen(function* () {
-  const response = yield* HttpClient.get(`${API}/models`);
-  const { data } = yield* HttpClientResponse.schemaBodyJson(Models)(
-    yield* HttpClientResponse.filterStatusOk(response),
-  );
-  return new Map(
-    data.map(({ id, pricing, supported_parameters = [] }) => {
-      const price = { input: Number(pricing.prompt), output: Number(pricing.completion) };
-      const model: TranslationModel = {
-        id,
-        price: price.input >= 0 && price.output >= 0 ? price : undefined,
-        parameters: supported_parameters,
-      };
-      return [id, model] as const;
-    }),
-  );
-}).pipe(Effect.timeout("15 seconds"), Effect.provide(FetchHttpClient.layer));
+/** The public model list, which needs no key. `all` adds models that do not write text. */
+export const fetchModels = Effect.fnUntraced(
+  function* (output: "text" | "all") {
+    const response = yield* HttpClient.get(`${API}/models?output_modalities=${output}`);
+    const { data } = yield* HttpClientResponse.schemaBodyJson(Models)(
+      yield* HttpClientResponse.filterStatusOk(response),
+    );
+    return new Map(
+      data.map(({ id, pricing, supported_parameters = [] }) => {
+        const price = { input: Number(pricing.prompt), output: Number(pricing.completion) };
+        const model: TranslationModel = {
+          id,
+          price: price.input >= 0 && price.output >= 0 ? price : undefined,
+          parameters: supported_parameters,
+        };
+        return [id, model] as const;
+      }),
+    );
+  },
+  Effect.timeout("15 seconds"),
+  Effect.provide(FetchHttpClient.layer),
+);
 
 const Reply = Schema.Struct({
   translations: Schema.Array(Schema.Struct({ id: Schema.String, translation: Schema.String })),

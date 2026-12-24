@@ -64,20 +64,23 @@ Run `vite build` first to record the messages in `pagegraph/locales/<language>.j
 
 To limit `translate` or `translate review` to specific languages or pages, repeat `--language` or `--page` as needed. Use English paths or globs for `--page`.
 
-| Option                              | Effect                                                                            |
-| ----------------------------------- | --------------------------------------------------------------------------------- |
-| `translate --dry-run`               | Prints messages, words and estimated cost                                         |
-| `translate --max-cost <usd>`        | Stops before a call that could take the total past this amount                    |
-| `translate --replace-unreviewed`    | Retranslates unreviewed messages and leaves reviewed translations intact          |
-| `translate --model <id>`            | Overrides the language's OpenRouter model (default `anthropic/claude-sonnet-5.6`) |
-| `translate review --meaning`        | Flags possible changes in meaning for a reviewer                                  |
-| `translate review --approve <code>` | Approves the entire list for that code if the list is unchanged                   |
+| Option                                        | Effect                                                                            |
+| --------------------------------------------- | --------------------------------------------------------------------------------- |
+| `translate --dry-run`                         | Prints messages, words and estimated cost                                         |
+| `translate --max-cost <usd>`                  | Stops before a call that could take the total past this amount                    |
+| `translate --replace-unreviewed`              | Retranslates unreviewed messages and leaves reviewed translations intact          |
+| `translate --model <id>`                      | Overrides the language's OpenRouter model (default `anthropic/claude-sonnet-5.6`) |
+| `translate review --meaning`                  | Flags possible changes in meaning for a reviewer                                  |
+| `translate review --meaning --max-cost <usd>` | Stops before a question could exceed the limit and saves answers so far           |
+| `translate review --approve <code>`           | Approves the entire list for that code if the list is unchanged                   |
 
 If a reply breaks a placeholder or omits a plural form, PageGraph retries twice. If both retries fail, it reports the message and exits with code 1. An empty translation stays empty. A failed replacement leaves the existing text intact.
 
 Run `pagegraph translate review` to compare unreviewed translations with the English. Repeat the command with the same filters and `--approve <code>` using the printed code. This copies each `translation` into `reviewed`. Editing either field ends approval if the values differ.
 
-The optional `--meaning` check only suggests which translations to inspect first. It approves nothing and blocks nothing. Its accuracy was measured only on Spanish. Commit the answers in `.pagegraph/decisions/meaning/` so later runs can reuse them for unchanged translations.
+The optional `--meaning` check only suggests which translations to inspect first. It approves nothing and blocks nothing. Its accuracy was measured only on Spanish.
+
+After a successful check with new answers, the command reports calls, tokens and cost. It flags calls with no reported cost. Use a positive dollar amount for `--max-cost`. The limit requires OpenRouter pricing and cannot be used with `--approve`. If the check stops early, run it again to continue. Commit the answers in `.pagegraph/decisions/meaning/` so later runs can reuse them for unchanged translations.
 
 ## Workflow commands
 

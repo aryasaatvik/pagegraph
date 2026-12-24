@@ -349,6 +349,18 @@ describe("markdown twins", () => {
       );
     },
   );
+  it("indents a step's later paragraphs without filling blank lines", () => {
+    expect(
+      renderedMarkdown(
+        <Section kind="steps" id="steps">
+          <Section.Item>
+            <T>First.</T>
+            <T>Second.</T>
+          </Section.Item>
+        </Section>,
+      ),
+    ).toContain("1. First.\n\n   Second.");
+  });
   it("serializes every built-in kind and custom rows with absolute links", () => {
     expect(documentMarkdown(page(), "https://example.com")).toBe(
       `# Email, in one call.\n\nURL: https://example.com/solutions/saas\n\nUse your domain.\n\nA delivery diagram\n\n## Overview\n\nProduct overview.\n\n## Setup\n\n1. **Verify** Add a domain.\n\n## Features\n\n- **Events**: Receive delivery events.\n\n## Questions\n\n### Can I move?\n\nYes.\n\n| Plan | Price |\n| --- | --- |\n| Free | $0 |\n\n\`\`\`ts\nsend("hello")\n\`\`\`\n\n[Start](https://example.com/signup)\n\n## Costs\n\n| Item | Cost |\n| --- | --- |\n\nRead the API guide.\n`,

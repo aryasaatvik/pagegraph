@@ -13,8 +13,8 @@ import type { ReactNode } from "react";
 import {
   formatMessage,
   pluralText,
-  type MessageValues,
   type PluralBranches,
+  type Translate,
 } from "../languages/format";
 import type { FactDefinition } from "../markdown/facts";
 
@@ -59,12 +59,6 @@ export function useLanguage(): string {
   return useLanguageRuntime()?.language ?? defaultLanguage();
 }
 
-/**
- * A string in the page's language: `t("Welcome, {name}!", { name })`. Numbers are formatted.
- * A plural is `t("{count, plural, one {# icon} other {# icons}}", { count })`.
- */
-export type Translate = (template: string, values?: MessageValues) => string;
-
 const bind =
   (runtime: LanguageRuntime | undefined): Translate =>
   (template, values) =>
@@ -79,9 +73,27 @@ export function useT(): Translate {
   return bind(useLanguageRuntime());
 }
 
+/** The page's language in a route's `head`, for `Intl` formatters. Use `useLanguage` to render. */
+export function pageLanguage(match: LanguageMatch): string {
+  return matchLanguage(match)?.language ?? defaultLanguage();
+}
+
 /** Translate a dynamic `head`: `head: ({ match }) => ({ meta: [{ title: translator(match)("…") }] })`. */
 export function translator(match: LanguageMatch): Translate {
   return bind(matchLanguage(match));
+}
+
+/**
+ * Strings the page shows only after an interaction, such as an open menu or an error, exactly as
+ * `t()` receives them. The build translates what a page renders, so it needs that copy listed.
+ * Renders nothing, and stays out of the page's Markdown.
+ */
+export function UnrenderedCopy({ messages }: { messages: ReadonlyArray<string> }) {
+  if (import.meta.env?.PAGEGRAPH_LANGUAGE) {
+    const runtime = useLanguageRuntime();
+    if (runtime?.reading) for (const message of messages) runtime.template(message);
+  }
+  return null;
 }
 
 /** A runtime value inside `<T>`. Translations keep it and may move it. */

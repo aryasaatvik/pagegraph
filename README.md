@@ -161,8 +161,7 @@ export const Route = createFileRoute("/robots.txt")({ server: { handlers: { GET:
 ```
 
 You can pass `origin` to `robotsTxt`, `sitemapXml` and `llmsTxt` at runtime.
-If you pass a different origin from the configured one, `robotsTxt` disallows all
-crawlers unless you also pass `indexable: true`.
+A different origin defaults to `indexable: false`. See [one Worker on two hosts](https://pagegraph.arya.sh/docs/reference/configuration#one-worker-on-two-hosts).
 
 ```ts
 const GET = () => robotsTxt({ origin: env.PUBLIC_ORIGIN });
@@ -549,8 +548,8 @@ placeholder, such as `<0>…</0>` and `{name}`. You can change their order.
   unreviewed (no one has approved the current translation).
 
 Each live page has its own canonical URL. Live versions link to one another with `hreflang` in
-the page head and `sitemap.xml`. The English page is `x-default`. PageGraph sets `og:locale` and
-`inLanguage` to match the page language and translates the text in structured data.
+the page head and `sitemap.xml`. The English page is `x-default`. PageGraph sets `og:locale`
+and sets `inLanguage` on the article and FAQ structured data it generates.
 
 A live page with `markdown: "rendered"` has its own twin, such as `/es/pricing.md`. On Cloudflare,
 add the page to `run_worker_first` too. `llms.txt` and `llms-full.txt` list eligible English pages
@@ -584,6 +583,11 @@ es: {
 },
 ```
 
+The build fills in and approves exact glossary matches, sizes such as `512×512` and messages
+made up of placeholders such as `{amount} / {count}`. It keeps existing translations.
+You still need to translate prices like `$9`, percentages like `50%`, decimals like `1.5` and
+dates like `12/24`.
+
 1. Run `pagegraph translate review --page /pricing` to compare each unreviewed translation with
    the English. Fix any errors in `pagegraph/locales/es.json` and run the review again.
 2. To approve the entire list, repeat the command with `--approve` and the code it printed.
@@ -597,6 +601,10 @@ es: {
 For a second opinion, `review --meaning` asks a model to flag possible changes in meaning for
 you to inspect. It approves nothing and blocks nothing. Testing covered only Spanish. The model
 missed 1 of 48 planted errors and flagged 3 of 60 correct translations.
+
+`pagegraph translate review --meaning --max-cost 1` limits the check to $1. After a successful
+run with new answers, the command reports calls, tokens and cost. Commit `.pagegraph/decisions/meaning/`
+so nobody pays for the same answers again.
 
 After editing English copy, rebuild. When PageGraph recognizes an edit, the build and
 `pagegraph check` report a stale translation and show the previous wording. Run
@@ -628,14 +636,53 @@ function Plan({ user, icons, features }: PlanProps) {
 ```
 
 - Wrap text in `<T>` or `<Title>`. Use `useT()` for strings such as image alt text. Strings in
-  variables work unchanged. PageGraph also translates the title, description and FAQs in
-  `staticData.seo.head`.
-- In a dynamic `head`, use `translator(match)("…")`. Use `useLanguage()` for `Intl` formatters.
-- Wrap runtime values in `<Var>` or `<Plural>`. A bare number in `<T>` changes the message, and the
-  build warns about it.
-- The build only sees copy that renders. List the copy behind an inactive tab in `<ForAgents>` too.
+  variables work unchanged.
+- Inside `<T>`, use only text, `em`, `strong`, `a`, `code`, `br`, `Fact`, `Var` and `Plural`.
+  Put runtime text in `<Var>`. Keep components outside it. A bare number changes the message
+  and the build warns about it.
+- PageGraph translates `fact.text` and custom `text` wording. For a `fact.list` without custom
+  wording, it translates each item before joining the list.
+- For an inactive tab, menu, dialog or error, list the exact strings you pass to `t()` in
+  `<UnrenderedCopy messages={["Copy link", "Copied"]} />` from `pagegraph/react`. Render it
+  even when the menu is closed. It adds nothing to the HTML or Markdown twin. Use
+  `<ForAgents>` when you want the copy in the twin.
 - `Link` stays in the language when its target is translated and otherwise loads the English page.
-  Use a plain `<a href="/pricing">` to switch back to English.
+  Inside `<T>`, write `<a href="/pricing">Pricing</a>` for the same behavior. Outside `<T>`,
+  that anchor goes to English. `Section.Item.Link` is a plain anchor too. Use TanStack Router's
+  `createLink(Section.Item.Link)` to stay in the language.
+
+### Translate the page head
+
+Use a function for `staticData.seo.head` to fill values into titles and descriptions or translate
+your own JSON-LD. Keep `head: seo.head` on the route.
+
+```tsx
+const price = 9;
+
+export const Route = createFileRoute("/pricing")({
+  staticData: {
+    seo: {
+      kind: "page",
+      head: (t) => ({
+        title: t("Pricing"),
+        description: t("Plans from ${price}", { price }),
+        jsonLd: [{ "@context": "https://schema.org", "@type": "WebPage", name: t("Pricing") }],
+      }),
+    },
+  },
+  head: seo.head,
+});
+```
+
+The function runs when PageGraph builds the graph and when it renders the page. It must depend
+only on `t`. Only strings you pass to `t` are translated.
+
+A plain object still works. PageGraph translates its title, description, FAQs, `keywords` and
+`article.tags`. It leaves your `jsonLd` text alone.
+
+In a dynamic route's `head`, import `translator` and `pageLanguage` from `pagegraph/react`.
+Use `translator(match)("Pricing")` for text and `new Intl.NumberFormat(pageLanguage(match))`
+for numbers. In a component, use `useLanguage()`.
 
 [`examples/languages`](./examples/languages) is a complete app.
 

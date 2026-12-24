@@ -11,6 +11,8 @@
 import type { AnyRouteMatch } from "@tanstack/react-router";
 import type { Graph, Thing, WithContext } from "schema-dts";
 
+import { formatMessage, type Translate } from "../languages/format";
+
 /**
  * Consumer-augmented registry.
  *
@@ -121,6 +123,27 @@ export interface SeoPageHead {
   breadcrumbs?: ReadonlyArray<{ name: string; path: string }> | undefined;
 }
 
+/**
+ * A static page's head. A function words it with `t`, which fills in values such as a price and
+ * translates only what it is given:
+ *
+ * ```ts
+ * head: (t) => ({
+ *   title: t("Pricing"),
+ *   description: t("Plans from ${price} a month.", { price }),
+ * })
+ * ```
+ *
+ * It runs once per page and while the graph is built, so it must depend only on `t`.
+ */
+export type DeclaredHead = SeoPageHead | ((t: Translate) => SeoPageHead);
+
+/** A declared head as authored, for the graph and its checks. */
+export const authoredHead = (head: DeclaredHead): SeoPageHead =>
+  typeof head === "function"
+    ? head((template, values) => formatMessage(template, "en", values))
+    : head;
+
 export interface RouteSeo {
   kind: SeoKind;
   /** Breadcrumb label; fn form reads the match (e.g. loaderData frontmatter title). */
@@ -142,7 +165,7 @@ export interface RouteSeo {
    */
   modifiedAt?: string | undefined;
   /** A static page's head, rendered by `seo.head`; the graph and `pageHeads` read it. */
-  head?: SeoPageHead | undefined;
+  head?: DeclaredHead | undefined;
   /**
    * Full-title template for pages rendered through this route, with `%s` for the
    * page's own title (e.g. `"%s | Example Blog"`). `seoHead` applies it to the

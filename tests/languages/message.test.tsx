@@ -1,13 +1,19 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { formatMessage } from "../../src/languages/format";
 import { messageId, templateTree, translationProblem } from "../../src/languages/message";
 import { readingRuntime, translationRuntime } from "../../src/languages/runtime";
-import { defineFacts, fact } from "../../src/markdown/facts";
+import { defineFacts, fact, type FactDefinition } from "../../src/markdown/facts";
 import { Fact, T } from "../../src/react/document";
-import { Plural, Var } from "../../src/react/language";
+import { Plural, UnrenderedCopy, Var, type LanguageRuntime } from "../../src/react/language";
 
 defineFacts({ price: fact.money(9) });
 
@@ -177,5 +183,84 @@ describe("strings", () => {
       formatMessage("{n, plural, one {# icon} other {# icons}} \\{left\\}", "en", { n: 1 }),
     ).toBe("1 icon {left}");
     expect(() => formatMessage("Welcome, {name}!", "en")).toThrow("No value for {name}");
+  });
+});
+
+describe("facts in another language", () => {
+  // A fact keeps its format only in an app with languages.
+  beforeEach(() => void vi.stubEnv("PAGEGRAPH_LANGUAGE", "en"));
+  afterEach(() => void vi.unstubAllEnvs());
+
+  const translations = (messages: Record<string, string>) =>
+    translationRuntime({
+      language: "es",
+      draft: false,
+      messages: Object.fromEntries(
+        Object.entries(messages).map(([source, text]) => [messageId(templateTree(source)), text]),
+      ),
+      keyLength: 64,
+      path: (path) => path,
+    });
+  const reads = (definition: FactDefinition) => {
+    const { runtime, messages } = readingRuntime("en");
+    expect(runtime.fact(definition)).toBe(definition.text);
+    return messages().map(({ source }) => source);
+  };
+
+  it("formats what PageGraph wrote", () => {
+    const monthly = fact.money(9, { per: "month" });
+    expect(reads(monthly)).toEqual(["{amount} per month"]);
+    expect(translations({ "{amount} per month": "{amount} al mes" }).fact(monthly)).toMatch(
+      /^9,00\s.*al mes$/,
+    );
+    expect(translations({}).fact(monthly)).toBe("$9.00 per month");
+    expect(reads(fact.number(1200))).toEqual([]);
+    expect(translations({}).fact(fact.number(12_000))).toBe("12.000");
+  });
+
+  it.each([
+    ["a number", { ...fact.number(1200), text: "over a thousand" }],
+    ["a list", { ...fact.list(["PNG", "SVG"]), text: "over a thousand" }],
+    ["text", fact.text("over a thousand")],
+  ])("translates the author's own wording of %s", (_, definition) => {
+    expect(reads(definition)).toEqual(["over a thousand"]);
+    expect(translations({ "over a thousand": "más de mil" }).fact(definition)).toBe("más de mil");
+    expect(translations({}).fact(definition)).toBe("over a thousand");
+  });
+
+  it("translates a list's items", () => {
+    const list = fact.list(["sent", "received"]);
+    expect(reads(list)).toEqual(["sent", "received"]);
+    expect(translations({ sent: "enviados", received: "recibidos" }).fact(list)).toBe(
+      "enviados y recibidos",
+    );
+  });
+});
+
+describe("UnrenderedCopy", () => {
+  beforeEach(() => void vi.stubEnv("PAGEGRAPH_LANGUAGE", "en"));
+  afterEach(() => void vi.unstubAllEnvs());
+
+  const render = async (runtime?: LanguageRuntime) => {
+    const root = createRootRoute({
+      component: () => <UnrenderedCopy messages={["Copied", "Hi {name}"]} />,
+    });
+    const router = createRouter({
+      routeTree: root,
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+      context: { pagegraph: runtime } as never,
+    });
+    await router.load();
+    return renderToStaticMarkup(<RouterProvider router={router} />);
+  };
+
+  it("is read by the build and never rendered", async () => {
+    const reading = readingRuntime("en");
+    expect(await render(reading.runtime)).not.toContain("Copied");
+    expect(reading.messages()).toEqual([
+      { id: messageId(["Copied"]), source: "Copied" },
+      { id: messageId(templateTree("Hi {name}")), source: "Hi {name}" },
+    ]);
+    expect(await render()).not.toContain("Copied");
   });
 });

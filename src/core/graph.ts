@@ -22,6 +22,7 @@ import type { AnyRoute } from "@tanstack/react-router";
 
 import {
   applyTitleTemplate,
+  authoredHead,
   type PublicPath,
   type RouteSeo,
   type SeoKind,
@@ -44,7 +45,7 @@ export interface SeoNode {
   markdown?: "rendered" | "source" | undefined;
   /** Group label for llms.txt, inherited by collection instances. */
   llms?: string | undefined;
-  /** Route-declared policy, or for instances its kind, sitemap and title template. */
+  /** Route-declared policy, or for instances its kind, sitemap, robots and title template. */
   policy: RouteSeo;
   /**
    * The head the page ships: a static route's declared `head`, or an instance's
@@ -69,6 +70,8 @@ export interface SeoNode {
 export interface SeoNodeHead {
   /** May be absent when only the image resolver supplies head data. */
   readonly title?: string | undefined;
+  /** The title without its route's `titleTemplate`; absent when they are the same. */
+  readonly pageTitle?: string | undefined;
   readonly description?: string | undefined;
   /** Authored canonical override used for the image resolver, without changing graph path ownership. */
   readonly canonicalPath?: string | undefined;
@@ -204,15 +207,16 @@ function joinPath(parent: string, seg: string | undefined): string {
 /** A route's declared head as graph data: templated title, description, and plain FAQs. */
 function declaredHead(seo: RouteSeo): SeoNodeHead | undefined {
   if (seo.head === undefined) return undefined;
+  const head = authoredHead(seo.head);
   return {
-    title: applyTitleTemplate(seo.titleTemplate, seo.head.title),
-    description: seo.head.description,
-    ...(seo.head.canonicalPath === undefined ? {} : { canonicalPath: seo.head.canonicalPath }),
-    ...(seo.head.robots === undefined ? {} : { robots: seo.head.robots }),
+    title: applyTitleTemplate(seo.titleTemplate, head.title),
+    ...(seo.titleTemplate === undefined ? {} : { pageTitle: head.title }),
+    description: head.description,
+    ...(head.canonicalPath === undefined ? {} : { canonicalPath: head.canonicalPath }),
+    ...(head.robots === undefined ? {} : { robots: head.robots }),
     image:
-      seo.head.image ??
-      (seo.head.article?.image === undefined ? undefined : { url: seo.head.article.image }),
-    faqs: seo.head.faqs?.map(({ question, answer }) => ({ question, answer })),
+      head.image ?? (head.article?.image === undefined ? undefined : { url: head.article.image }),
+    faqs: head.faqs?.map(({ question, answer }) => ({ question, answer })),
   };
 }
 
@@ -286,7 +290,7 @@ function walkRoutes(
 }
 
 /**
- * Add one collection's instance nodes, inheriting kind, sitemap policy and title template from the
+ * Add one collection's instance nodes, inheriting kind, sitemap, robots and title template from the
  * collection route's declaration, then append the edges it declares. A path already
  * owned by another node is a collision: the first owner keeps the path and the
  * conflict is reported (the `path-owner-collision` check turns it into a violation).
@@ -301,6 +305,7 @@ function addCollection(
   const kind = collectionNode?.kind ?? FALLBACK_KIND;
   const sitemap = collectionNode?.policy.sitemap;
   const titleTemplate = collectionNode?.policy.titleTemplate;
+  const robots = collectionNode?.policy.robots;
 
   /**
    * Paths this collection lost to an earlier owner. Their instances never enter
@@ -322,9 +327,15 @@ function addCollection(
       source: collection.source,
       markdown: collectionNode?.markdown,
       llms: collectionNode?.llms,
-      policy: { kind, sitemap, ...(titleTemplate === undefined ? {} : { titleTemplate }) },
+      policy: {
+        kind,
+        sitemap,
+        ...(robots === undefined ? {} : { robots }),
+        ...(titleTemplate === undefined ? {} : { titleTemplate }),
+      },
       head: {
         title: applyTitleTemplate(titleTemplate, instance.title),
+        ...(titleTemplate === undefined ? {} : { pageTitle: instance.title }),
         description: instance.description,
         image: instance.image,
       },

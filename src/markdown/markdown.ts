@@ -258,7 +258,7 @@ function renderSection(section: SectionDocument, writer: MarkdownWriter): string
                     ? `**${title}**`
                     : "";
               const prefix = section.kind === "steps" ? `${index + 1}.` : "-";
-              const content = bodyMarkdown(item.body).replaceAll("\n", "\n   ");
+              const content = bodyMarkdown(item.body).replace(/\n(?=[^\n])/g, "\n   ");
               return `${prefix} ${label ? `${label}${section.kind === "cards" && content ? ":" : ""} ` : ""}${content}`.trimEnd();
             })
             .join("\n"),

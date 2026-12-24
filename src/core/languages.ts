@@ -16,6 +16,8 @@ export interface SeoTranslation {
   /** A draft is `noindex` and never appears in the sitemap, alternates or llms.txt. */
   readonly status: "draft" | "live";
   readonly title?: string | undefined;
+  /** The title without its route's `titleTemplate`; absent when they are the same. */
+  readonly pageTitle?: string | undefined;
   readonly description?: string | undefined;
 }
 

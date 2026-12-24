@@ -245,6 +245,16 @@ const renderResult = (result: LanguageResult): string =>
     ),
   ].join("\n");
 
+/** The spending limit, once it is a usable amount. */
+const costLimit = (
+  maxCost: Option.Option<number>,
+): Effect.Effect<number | undefined, SeoCliError> => {
+  const limit = Option.getOrUndefined(maxCost);
+  return limit !== undefined && !(limit > 0)
+    ? Effect.fail(new SeoCliError({ message: "--max-cost must be a positive number of dollars." }))
+    : Effect.succeed(limit);
+};
+
 const translate = Effect.fn("CLI.translate")(function* (flags: {
   readonly language: ReadonlyArray<string>;
   readonly page: ReadonlyArray<string>;
@@ -254,9 +264,7 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
   readonly dryRun: boolean;
   readonly json: boolean;
 }) {
-  const limit = Option.getOrUndefined(flags.maxCost);
-  if (limit !== undefined && !(limit > 0))
-    return yield* new SeoCliError({ message: "--max-cost must be a positive number of dollars." });
+  const limit = yield* costLimit(flags.maxCost);
   const { root, graph, facts, defaultLanguage, targets, openrouter } = yield* loadTargets(flags);
 
   for (const target of targets) {
@@ -293,13 +301,15 @@ const translate = Effect.fn("CLI.translate")(function* (flags: {
     ? yield* Effect.promise(() => import("../../translate/provider"))
     : undefined;
   const models = yield* (
-    provider?.fetchModels.pipe(
-      Effect.catch((error) =>
-        Effect.logWarning(`Could not read OpenRouter's model list: ${error.message}`).pipe(
-          Effect.as(undefined),
+    provider
+      ?.fetchModels("text")
+      .pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(`Could not read OpenRouter's model list: ${error.message}`).pipe(
+            Effect.as(undefined),
+          ),
         ),
-      ),
-    ) ?? Effect.succeed(undefined)
+      ) ?? Effect.succeed(undefined)
   );
   const unlisted = jobs.find(
     ({ model, plan }) => plan.batches.length > 0 && models?.has(model) === false,
@@ -489,6 +499,10 @@ const reviewCommand = Command.make("review", {
     Flag.withDescription("Ask a model which translations may not mean what the English says"),
     Flag.withDefault(false),
   ),
+  maxCost: Flag.Finite("max-cost").pipe(
+    Flag.withDescription("With --meaning, stop before a question could pass this many US dollars"),
+    Flag.optional,
+  ),
   json: jsonFlag,
 }).pipe(
   Command.withDescription("List translations to review beside their English, and approve them"),
@@ -501,21 +515,31 @@ const reviewCommand = Command.make("review", {
   ]),
   Command.withHandler(
     Effect.fnUntraced(function* (flags) {
+      const limit = yield* costLimit(flags.maxCost);
+      if (limit !== undefined && (!flags.meaning || Option.isSome(flags.approve)))
+        return yield* new SeoCliError({
+          message: "--max-cost limits what --meaning asks. Add --meaning, without --approve.",
+        });
       const { root, targets, openrouter } = yield* loadTargets(flags);
       const items = reviewItems(targets);
       const code = reviewCode(items);
       if (Option.isNone(flags.approve)) {
-        const meaning = flags.meaning
-          ? yield* checkMeaning(root, items, openrouter).pipe(
+        const checked = flags.meaning
+          ? yield* checkMeaning(root, items, { openrouter, limit }).pipe(
               Effect.mapError((error) => new SeoCliError({ message: error.message })),
             )
           : undefined;
+        const meaning = checked?.differences;
         const listed = items.map((item, index) =>
           meaning === undefined ? item : { ...item, meaning: meaning[index] ?? {} },
         );
         const changed = meaning?.filter((entry) => Object.keys(entry).length > 0).length;
         return yield* flags.json
-          ? printJson({ code: items.length === 0 ? null : code, translations: listed })
+          ? printJson({
+              code: items.length === 0 ? null : code,
+              ...(checked === undefined ? {} : { usage: checked.usage }),
+              translations: listed,
+            })
           : printText(
               items.length === 0
                 ? "Nothing to review."
@@ -537,6 +561,11 @@ const reviewCommand = Command.make("review", {
                     ...(changed === undefined
                       ? []
                       : [`${changed} may not mean what the English says. Read the rest too.`]),
+                    ...(checked === undefined || checked.usage.calls === 0
+                      ? []
+                      : [
+                          `${renderUsage(checked.usage)}\nCommit .pagegraph/decisions/meaning so no one pays for these answers again.`,
+                        ]),
                     `${items.length} translation(s). To approve all of them, run this again with --approve ${code}. To approve one, copy its translation into reviewed in the language file.`,
                   ].join("\n\n"),
             );

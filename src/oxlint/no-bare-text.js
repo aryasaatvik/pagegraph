@@ -100,7 +100,8 @@ export default {
     return {
       Program(node) {
         const imports = importedDocumentNames(node);
-        active = imports.runtimeImport;
+        // A file named in `files` holds copy whether or not it uses a primitive yet.
+        active = imports.runtimeImport || files?.length > 0;
         names = imports;
       },
       JSXElement(node) {

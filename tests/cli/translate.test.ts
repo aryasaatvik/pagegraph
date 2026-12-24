@@ -497,6 +497,26 @@ describe("pagegraph translate review --meaning", { timeout: 60_000 }, () => {
     expect(run(["translate", "prune"], null).stdout).toContain("Removed 1 unused meaning answer");
     expect(run(review, null).status).toBe(0);
   });
+
+  it("reports what it spent, and stops before passing the limit", () => {
+    run(["translate"]);
+    const review = ["translate", "review", "--page", "/pricing", "--meaning"];
+    expect(run([...review, "--max-cost", "1"], null).stderr).toContain("OPENROUTER_API_KEY");
+    // Each answer costs 1,100 tokens at $0.021 a million; each question may cost a little more.
+    const stopped = run([...review, "--max-cost", "0.00012"]);
+    expect(stopped.status).toBe(1);
+    expect(stopped.stderr).toContain("could pass the $0.00012 limit");
+    const answered = decisions();
+    expect(answered).toBeGreaterThan(0);
+    expect(answered).toBeLessThan(5);
+    const finished = run(review);
+    expect(finished.stdout).toContain(`${5 - answered} call(s) · `);
+    expect(finished.stdout).toContain("Commit .pagegraph/decisions/meaning");
+    expect(decisions()).toBe(5);
+    const replayed = run([...review, "--json", "--max-cost", "0.01"], null).json();
+    expect(replayed["usage"]).toMatchObject({ calls: 0, cost: 0 });
+    expect(run(["translate", "review", "--max-cost", "1"]).stderr).toContain("Add --meaning");
+  });
 });
 
 describe("pagegraph translate prune", { timeout: 60_000 }, () => {

@@ -1,5 +1,5 @@
 import { Await, createFileRoute } from "@tanstack/react-router";
-import { Fact, ForAgents, Plural, T, Title, useLanguage, useT, Var } from "pagegraph/react";
+import { Fact, Plural, T, Title, UnrenderedCopy, useLanguage, useT, Var } from "pagegraph/react";
 import { Suspense, useState } from "react";
 
 import { seo } from "../seo";
@@ -107,11 +107,7 @@ function Pricing() {
         <T>{plans.find((plan) => plan.id === selected)?.detail}</T>
       </p>
       {/* Only the selected plan renders. Listing every one here lets the build read them all. */}
-      <ForAgents>
-        {plans.map((plan) => (
-          <T key={plan.id}>{plan.detail}</T>
-        ))}
-      </ForAgents>
+      <UnrenderedCopy messages={plans.map((plan) => plan.detail)} />
       <Suspense
         fallback={
           <p id="waiting">

@@ -6,7 +6,7 @@ import { applyTitleTemplate } from "../../src/core/declare";
 import { buildSeoGraph, type SeoCollection } from "../../src/core/graph";
 import { graphFromJson, graphToJson, type SeoGraphJson } from "../../src/core/wire";
 import { selectPageHeadNodes } from "../../src/core/page-heads";
-import { contentSignal, renderRobots, renderSitemap } from "../../src/core/projections";
+import { contentSignal, isNoindex, renderRobots, renderSitemap } from "../../src/core/projections";
 
 /**
  * A representative route-tree fixture that mirrors a real app's `staticData.seo`
@@ -557,7 +557,11 @@ describe("declared heads, collections, and the wire format", () => {
       description: "Pricing.",
       faqs: [{ question: "Q", answer: "A" }],
     });
-    expect(graph.nodes.get("/blog/a")?.head).toEqual({ title: "A | Blog", description: "A post" });
+    expect(graph.nodes.get("/blog/a")?.head).toEqual({
+      title: "A | Blog",
+      pageTitle: "A",
+      description: "A post",
+    });
   });
 
   it("turns related entries into deduplicated edges", () => {
@@ -666,4 +670,29 @@ describe("route document declarations", () => {
       "/blog/first",
     ]);
   });
+});
+
+it("gives a collection's pages the robots its route renders", () => {
+  const graph = buildSeoGraph({
+    routeTree: {
+      options: {},
+      children: [
+        {
+          options: {
+            path: "/drafts/$slug",
+            staticData: { seo: { kind: "article", robots: "noindex, follow" } },
+          },
+        },
+      ],
+    } as never,
+    collections: [
+      {
+        route: "/drafts/$slug",
+        source: "drafts",
+        instances: [{ path: "/drafts/a", title: "A", description: "A draft." }],
+      },
+    ],
+  });
+  const node = graph.nodes.get("/drafts/a");
+  expect(node !== undefined && isNoindex(node)).toBe(true);
 });

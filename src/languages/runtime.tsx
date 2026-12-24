@@ -196,24 +196,51 @@ export function translationRuntime({
     },
     template,
     text,
-    fact: (definition) => factText(definition, language, (source) => lookup(templateTree(source))),
+    fact: (definition) =>
+      factText(definition, language, text, (source) => lookup(templateTree(source))),
     path,
   };
 }
 
-/** A fact's value in `language`, or its English text when the wording has no translation. */
-function factText(
-  { kind, value, text, items, format }: FactDefinition,
+/** What PageGraph writes for a value, or `undefined` when only the author's wording says it. */
+function generatedText(
+  { kind, value, items, format }: FactDefinition,
   language: string,
-  template: (source: string) => string | undefined,
-): string {
+  item: (text: string) => string,
+  template: (source: string) => string,
+): string | undefined {
   if (kind === "list" && items !== undefined)
-    return new Intl.ListFormat(language, { style: "long", type: "conjunction" }).format(items);
-  if (typeof value !== "number" || format === undefined) return text;
+    return new Intl.ListFormat(language, { style: "long", type: "conjunction" }).format(
+      items.map(item),
+    );
+  if (typeof value !== "number" || format === undefined) return undefined;
   const amount = new Intl.NumberFormat(language, format.options).format(value);
   return format.per === undefined
     ? amount
-    : (template(`{amount} per ${format.per}`)?.replace("{amount}", () => amount) ?? text);
+    : template(`{amount} per ${format.per}`).replace("{amount}", () => amount);
+}
+
+const same = (text: string): string => text;
+
+/** Whether the author worded this fact, so its text is a message rather than a formatted value. */
+const isWorded = (definition: FactDefinition): boolean =>
+  generatedText(definition, "en-US", same, same) !== definition.text;
+
+/** A fact's value in `language`, or its English text when the wording has no translation. */
+function factText(
+  definition: FactDefinition,
+  language: string,
+  text: (text: string) => string,
+  template: (source: string) => string | undefined,
+): string {
+  if (isWorded(definition)) return text(definition.text);
+  let isMissing = false;
+  const generated = generatedText(definition, language, text, (source) => {
+    const translation = template(source);
+    if (translation === undefined) isMissing = true;
+    return translation ?? source;
+  });
+  return isMissing || generated === undefined ? definition.text : generated;
 }
 
 /** Renders a page in English and keeps the messages it used. */
@@ -230,6 +257,10 @@ export function readingRuntime(language: string): {
   const template = (source: string): string => {
     add(templateTree(source));
     return source;
+  };
+  const text = (declared: string): string => {
+    add([declared]);
+    return declared;
   };
   return {
     runtime: {
@@ -252,12 +283,10 @@ export function readingRuntime(language: string): {
         return children;
       },
       template,
-      text(text) {
-        add([text]);
-        return text;
-      },
+      text,
       fact(definition) {
-        if (definition.format?.per !== undefined) template(`{amount} per ${definition.format.per}`);
+        if (isWorded(definition)) text(definition.text);
+        else generatedText(definition, language, text, template);
         return definition.text;
       },
       path: (path) => path,

@@ -134,14 +134,19 @@ function translatedPages(): ReadonlyArray<LlmsPage> {
   if (languages === undefined) return [];
   const names = new Intl.DisplayNames([languages.default], { type: "language" });
   return languages.translations.flatMap(({ path, source, language, status, ...listing }) => {
-    const { title, description } = listing;
+    const { title, pageTitle = title, description } = listing;
     const node = nodes.get(source);
     return status === "live" &&
       node?.markdown === "rendered" &&
       !isNoindex(node) &&
-      title !== undefined &&
+      pageTitle !== undefined &&
       description !== undefined
-      ? [{ document: { path, title, description }, language: names.of(language) ?? language }]
+      ? [
+          {
+            document: { path, title: pageTitle, description },
+            language: names.of(language) ?? language,
+          },
+        ]
       : [];
   });
 }
@@ -164,7 +169,11 @@ function llmsPages(): ReadonlyArray<LlmsPage> {
           `Markdown page ${node.path} must declare a graph head with title and description for llms.txt`,
         );
       return {
-        document: { path: node.path, title: node.head.title, description: node.head.description },
+        document: {
+          path: node.path,
+          title: node.head.pageTitle ?? node.head.title,
+          description: node.head.description,
+        },
         ...(node.llms === undefined ? {} : { llms: node.llms }),
       };
     });

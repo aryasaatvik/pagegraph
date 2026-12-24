@@ -11,12 +11,14 @@ import { pageVersions } from "../../core/languages";
 import {
   encodeLocale,
   localeGaps,
+  messageKey,
   pageMessages,
   updateLocale,
   type LocaleGap,
   type PageCopy,
 } from "../../languages/locale-file";
-import { messageId, messageSource } from "../../languages/message";
+import { formatMessage } from "../../languages/format";
+import { messageId, messageSource, templateTree, type MessageNode } from "../../languages/message";
 import { twinPath } from "../../markdown/twin";
 import { languagePages, type Languages } from "./config";
 import { COPY_CAPTURE_PATH } from "./copy-path";
@@ -54,15 +56,24 @@ export function openGraphLocale(tag: string): string {
 const withListing = (page: PageCopy, graph: SeoGraph): PageCopy => {
   const node = graph.nodes.get(page.path);
   if (node?.markdown !== "rendered") return page;
-  const { title, description } = declaredText(node);
-  const known = new Set(page.messages.map(({ id }) => id));
-  const listing = [title, description].flatMap((text) => {
-    const id = text === undefined || text.trim() === "" ? undefined : messageId([text]);
-    return text === undefined || id === undefined || known.has(id)
-      ? []
-      : [{ id, source: messageSource([text]) }];
-  });
-  return { ...page, messages: [...page.messages, ...listing] };
+  const trees: Array<ReadonlyArray<MessageNode>> = [];
+  const declared = node.policy.head;
+  if (typeof declared === "function")
+    declared((template, values) => {
+      trees.push(templateTree(template));
+      return formatMessage(template, "en", values);
+    });
+  else {
+    const { title, description } = declaredText(node);
+    for (const text of [title, description])
+      if (text !== undefined && text.trim() !== "") trees.push([text]);
+  }
+  const messages = new Map(page.messages.map((message) => [message.id, message]));
+  for (const tree of trees) {
+    const id = messageId(tree);
+    if (!messages.has(id)) messages.set(id, { id, source: messageSource(tree) });
+  }
+  return { ...page, messages: [...messages.values()] };
 };
 
 const describeGap = ({ source, pages, problem }: LocaleGap): string =>
@@ -203,6 +214,7 @@ export function languagesPlugin({ languages, graph, graphEnvironment }: Language
       const after = updateLocale(
         before,
         own.map((page) => withListing(page, siteGraph)),
+        options.translate?.glossary,
       );
       const file = localePath(language);
       if (encodeLocale(after) !== encodeLocale(before)) {
@@ -218,10 +230,17 @@ export function languagesPlugin({ languages, graph, graphEnvironment }: Language
         }
       }
       const gaps = localeGaps(after);
-      // This build compiled its pages before it rendered them.
+      const unchanged = new Set(
+        Object.entries(after.messages).flatMap(([id, { source, translation }]) =>
+          source === translation ? [messageKey(id)] : [],
+        ),
+      );
+      // This build compiled its pages before it rendered them, and shows English for the rest.
       const moved = [...paths].filter((path) => {
         const built = pageMessages(before, path);
-        return Object.keys(pageMessages(after, path)).some((key) => !(key in built));
+        return Object.keys(pageMessages(after, path)).some(
+          (key) => !(key in built) && !unchanged.has(key),
+        );
       });
       const unreadable = own.flatMap((page) =>
         page.problems.map((problem) => `${page.path}: ${problem}`),

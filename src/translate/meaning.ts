@@ -90,6 +90,8 @@ export const checkMeaning = Effect.fn("Translate.checkMeaning")(function* (
   );
   if (unanswered.size > 0) {
     const layer = decisionModelLayer(MEANING_MODEL, openrouter);
+    // Report a missing key before anything about the price.
+    yield* Effect.void.pipe(Effect.provide(layer));
     const price = yield* meaningPrice;
     if (limit !== undefined && price === undefined)
       return yield* new MeaningStopped({
@@ -99,7 +101,7 @@ export const checkMeaning = Effect.fn("Translate.checkMeaning")(function* (
       const bound = price === undefined ? 0 : questionBound(input, price);
       if (!ledger.allows(bound))
         return yield* new MeaningStopped({
-          message: `Stopped early: the next question could pass the $${ledger.limit} limit. Answers so far are saved; run the command again to continue.`,
+          message: `Stopped early after ${ledger.usage.calls} call(s): the next question could pass the $${ledger.limit} limit. Answers so far are saved; run the command again to continue.`,
         });
       const { resolved, review } = yield* runDecisions({ ...options, inputs: [input] });
       const usage = [...resolved, ...review][0]?.usage;

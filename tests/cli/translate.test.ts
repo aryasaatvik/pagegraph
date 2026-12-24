@@ -501,6 +501,7 @@ describe("pagegraph translate review --meaning", { timeout: 60_000 }, () => {
   it("reports what it spent, and stops before passing the limit", () => {
     run(["translate"]);
     const review = ["translate", "review", "--page", "/pricing", "--meaning"];
+    expect(run([...review, "--max-cost", "1"], null).stderr).toContain("OPENROUTER_API_KEY");
     // Each answer costs 1,100 tokens at $0.021 a million; each question may cost a little more.
     const stopped = run([...review, "--max-cost", "0.00012"]);
     expect(stopped.status).toBe(1);

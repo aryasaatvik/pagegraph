@@ -33,7 +33,7 @@ const node = (
     title,
     description: `Everything a visitor needs to know about ${path}, in one place.`,
     image: { url: "https://example.com/og.png" },
-    ...(policy.head?.canonicalPath === undefined
+    ...(typeof policy.head !== "object" || policy.head.canonicalPath === undefined
       ? {}
       : { canonicalPath: policy.head.canonicalPath }),
   },

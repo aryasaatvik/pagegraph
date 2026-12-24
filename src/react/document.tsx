@@ -179,7 +179,7 @@ export function inlineTree(
   if (typeof node === "string" || typeof node === "number") return [String(node)];
   if (Array.isArray(node)) return node.flatMap((child) => inlineTree(child, options));
   if (!isValidElement<InlineProps>(node))
-    throw new Error("T only accepts text, em, strong, a, code, br, and Fact");
+    throw new Error("T only accepts text, em, strong, a, code, br, Fact, Var and Plural");
   if (node.type === T) return inlineTree(elementProps(node).children, options);
   if (node.type === Fact) {
     const { id, list } = factProps(node);
@@ -209,7 +209,7 @@ export function inlineTree(
   const tag = node.type;
   if (tag !== "em" && tag !== "strong" && tag !== "a" && tag !== "code" && tag !== "br") {
     throw new Error(
-      `T only accepts text, em, strong, a, code, br, and Fact; found ${typeof tag === "string" ? tag : "a component"}`,
+      `T only accepts text, em, strong, a, code, br, Fact, Var and Plural; found ${typeof tag === "string" ? tag : "a component"}`,
     );
   }
   const props = elementProps(node);

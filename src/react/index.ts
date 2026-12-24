@@ -12,7 +12,14 @@
 
 export { createSeo } from "./create-seo";
 export type { Seo, SeoHead, SeoHeadCtx } from "./create-seo";
-export type { ArticleType, JsonLdDocument, SeoFaq, SeoImage, SeoPageHead } from "../core/declare";
+export type {
+  ArticleType,
+  DeclaredHead,
+  JsonLdDocument,
+  SeoFaq,
+  SeoImage,
+  SeoPageHead,
+} from "../core/declare";
 
 export type { OgImageNode, OgImageResolver } from "../core/graph";
 
@@ -64,6 +71,14 @@ export {
 } from "./document";
 export type { Collector, FactId } from "./document";
 
-export { Plural, Var, translator, useLanguage, useT } from "./language";
-export type { LanguageMatch, PluralProps, Translate } from "./language";
-export type { MessageValues, PluralBranches } from "../languages/format";
+export {
+  Plural,
+  UnrenderedCopy,
+  Var,
+  pageLanguage,
+  translator,
+  useLanguage,
+  useT,
+} from "./language";
+export type { LanguageMatch, PluralProps } from "./language";
+export type { MessageValues, PluralBranches, Translate } from "../languages/format";

@@ -9,9 +9,11 @@ import type { SeoLanguages, SeoTranslation } from "../../core/languages";
 import {
   decodeLocale,
   emptyLocale,
+  translateTemplate,
   translateText,
   type LocaleFile,
 } from "../../languages/locale-file";
+import { formatMessage } from "../../languages/format";
 import { joinLanguage } from "../../languages/paths";
 import { languagePages, type Languages } from "./config";
 
@@ -34,11 +36,24 @@ export async function readLocale(root: string, language: string): Promise<Locale
   }
 }
 
-/** The title and description a page declares, before its title template. */
+/** The title and description a page declares as plain text, before its title template. */
 export const declaredText = ({ policy, instance, head }: SeoNode) => ({
-  title: policy.head?.title ?? instance?.title,
+  title: typeof policy.head === "function" ? undefined : (policy.head?.title ?? instance?.title),
   description: head?.description,
 });
+
+/** The same, in `language`, or in English until translated. */
+function translatedText(node: SeoNode, locale: LocaleFile, language: string) {
+  const { head } = node.policy;
+  if (typeof head === "function")
+    return head((template, values) =>
+      formatMessage(translateTemplate(locale, template), language, values),
+    );
+  const { title, description } = declaredText(node);
+  const text = (declared: string | undefined) =>
+    declared === undefined ? undefined : (translateText(locale, declared) ?? declared);
+  return { title: text(title), description: text(description) };
+}
 
 /** Every translated page, with its listing text in that language or in English until translated. */
 export async function graphLanguages(
@@ -52,7 +67,7 @@ export async function graphLanguages(
     for (const source of languagePages(graph, language, options)) {
       const node = graph.nodes.get(source);
       if (node === undefined) continue;
-      const { title, description } = declaredText(node);
+      const { title, description } = translatedText(node, locale, language);
       translations.push({
         path: joinLanguage(language, source),
         source,
@@ -60,13 +75,9 @@ export async function graphLanguages(
         status: options.status,
         // As `seo.head` renders it: the template around the translated title.
         title:
-          title === undefined
-            ? undefined
-            : applyTitleTemplate(node.policy.titleTemplate, translateText(locale, title) ?? title),
-        description:
-          description === undefined
-            ? undefined
-            : (translateText(locale, description) ?? description),
+          title === undefined ? undefined : applyTitleTemplate(node.policy.titleTemplate, title),
+        ...(node.policy.titleTemplate === undefined ? {} : { pageTitle: title }),
+        description,
       });
     }
   }

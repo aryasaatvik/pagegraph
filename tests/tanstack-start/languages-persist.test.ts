@@ -32,11 +32,11 @@ const captureWith = (problems: Array<string>, ...sources: Array<string>): string
   });
 
 /** What a prerendering build does once it has read the pages. */
-const prepare = async (json: string, status: "draft" | "live") => {
+const prepare = async (json: string, status: "draft" | "live", siteGraph = graph) => {
   const { plugins, persistCopy } = languagesPlugin({
     languages: resolveLanguages({ default: "en", es: { status, pages: ["/pricing"] } }),
     graphEnvironment: "graph",
-    graph: async () => graph,
+    graph: async () => siteGraph,
   });
   const [reader, gate] = plugins;
   if (reader === undefined || gate === undefined) throw new Error("Missing language plugins");
@@ -174,4 +174,36 @@ it.each([
   ["zh-Hant", "zh_TW"],
 ])("names %s %s in Open Graph", (language, locale) => {
   expect(openGraphLocale(language)).toBe(locale);
+});
+
+it("publishes a new size in the build that first sees it", async () => {
+  await translate({ Buy: "Comprar", Plans: "Planes" });
+  await persist(capture("Plans", "Buy", "512×512"), "live");
+  expect(await readFile(file(), "utf8")).toContain('"reviewed": "512×512"');
+});
+
+it("records what a head function says, not the text it produced", async () => {
+  const declared: SeoGraph = {
+    ...graph,
+    nodes: new Map([
+      [
+        "/pricing",
+        {
+          path: "/pricing",
+          kind: "page",
+          source: "route",
+          markdown: "rendered",
+          head: { title: "Plans", description: "From $2" },
+          policy: {
+            kind: "page",
+            head: (t) => ({ title: t("Plans"), description: t("From ${price}", { price: 2 }) }),
+          },
+        },
+      ],
+    ]),
+  };
+  await (await prepare(capture("Plans"), "draft", declared)).persistCopy();
+  const { messages } = decodeLocale(await readFile(file(), "utf8"));
+  const used = Object.values(messages).filter(({ pages }) => pages.length > 0);
+  expect(used.map(({ source }) => source)).toEqual(["Plans", "From ${price}"]);
 });

@@ -44,7 +44,7 @@ export function mergeText<Node>(nodes: ReadonlyArray<Node | string>): Array<Node
 export const messageId = (tree: ReadonlyArray<MessageNode>): string =>
   contentHash([IDENTITY_VERSION, tree]);
 
-const escapeText = (text: string): string => text.replace(/[\\{}]|<(?=\/?\d)/g, "\\$&");
+export const escapeText = (text: string): string => text.replace(/[\\{}]|<(?=\/?\d)/g, "\\$&");
 
 const branchesText = (branches: PluralBranches): string =>
   Object.entries(branches)

@@ -136,5 +136,11 @@ tester.run("no-bare-text", noBareText, {
       code: `import { T } from "pagegraph/react"; const x = <div>Welcome</div>;`,
       errors: [{ message: /Wrap customer-facing text/ }],
     },
+    {
+      filename: "src/routes/(marketing)/page.tsx",
+      options: [{ files: ["(marketing)/**"] }],
+      code: `const x = <div>Welcome</div>;`,
+      errors: [{ message: /Wrap customer-facing text/ }],
+    },
   ],
 });

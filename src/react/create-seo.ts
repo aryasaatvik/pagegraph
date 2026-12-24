@@ -22,7 +22,7 @@ import type { JsonLdEntry } from "./json-ld-composition";
 import type { SeoConfig } from "./site";
 import { createJsonLd, type JsonLd } from "./json-ld";
 import { publishedHead, type PublishedHead } from "./published-head";
-import { matchLanguage, type LanguageRuntime } from "./language";
+import { matchLanguage, translator, type LanguageRuntime } from "./language";
 
 /** Structural subset of TanStack's head() ctx — the leaf match plus the full chain. */
 export interface SeoHeadCtx {
@@ -54,7 +54,8 @@ export interface Seo extends JsonLd {
    * })
    * ```
    *
-   * The graph, `pageHeads`, and the checks read the same declaration.
+   * The graph, `pageHeads`, and the checks read the same declaration. In another language it
+   * translates a declared object's text except its own `jsonLd`, and gives a function its `t`.
    *
    * Generic so TanStack infers nothing from it: a `head` typed with
    * `AnyRouteMatch` would make the route's search and loader types `any`, and
@@ -98,6 +99,10 @@ const translateHead = (head: SeoPageHead, { text }: LanguageRuntime): SeoPageHea
           answer: text(faq.answer),
         })),
       }),
+  ...(head.keywords === undefined ? {} : { keywords: head.keywords.map(text) }),
+  ...(head.article?.tags === undefined
+    ? {}
+    : { article: { ...head.article, tags: head.article.tags.map(text) } }),
   ...(head.image?.alt === undefined ? {} : { image: { ...head.image, alt: text(head.image.alt) } }),
   ...(head.service === undefined
     ? {}
@@ -335,6 +340,7 @@ export function createSeo(config: SeoConfig): Seo {
     if (declared === undefined) {
       throw new Error(`seo.head needs staticData.seo.head on route ${ctx.match.routeId}`);
     }
+    if (typeof declared === "function") return seoHead(ctx, declared(translator(ctx.match)));
     if (import.meta.env?.PAGEGRAPH_LANGUAGE) {
       const language = matchLanguage(ctx.match);
       if (language !== undefined) return seoHead(ctx, translateHead(declared, language));

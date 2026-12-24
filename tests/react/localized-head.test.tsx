@@ -10,10 +10,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { languageAlternates } from "../../src/core/inspect-html";
-import { messageId } from "../../src/languages/message";
+import { messageId, templateTree } from "../../src/languages/message";
 import { setPublished } from "../../src/languages/published";
 import { bindLanguage } from "../../src/languages/router";
-import { createSeo, translator } from "../../src/react";
+import { createSeo, pageLanguage, translator } from "../../src/react";
 
 const origin = "https://example.com";
 const seo = createSeo({
@@ -40,10 +40,12 @@ const translations: Record<string, string> = {
   Home: "Startseite",
   "A chart": "Ein Diagramm",
   "A guide": "Ein Leitfaden",
+  "From ${price}": "Ab {price} $",
+  icons: "Symbole",
 };
 const messages = Object.fromEntries(
   Object.entries(translations).map(([text, translation]) => [
-    messageId([text]).slice(0, 16),
+    messageId(templateTree(text)).slice(0, 16),
     translation,
   ]),
 );
@@ -76,6 +78,7 @@ const visit = async (
         head: {
           title: "Pricing",
           description: "What plans cost.",
+          keywords: ["icons", "Pricing"],
           image: { url: "/chart.png", alt: "A chart" },
           faqs: [{ question: "Can I cancel?", answer: "Yes" }],
           service: { name: "Icon export", serviceType: "Software" },
@@ -95,6 +98,28 @@ const visit = async (
         article: { publishedAt: "2026-01-02" },
       }),
   });
+  const offer = createRoute({
+    getParentRoute: () => root,
+    path: "/offer",
+    staticData: {
+      seo: {
+        kind: "page",
+        head: (t) => ({
+          title: t("Pricing"),
+          description: t("From ${price}", { price: 1200 }),
+          jsonLd: [
+            {
+              "@context": "https://schema.org",
+              "@type": "SoftwareApplication",
+              name: "Example",
+              description: t("A guide"),
+            },
+          ],
+        }),
+      },
+    },
+    head: seo.head,
+  });
   const hidden = createRoute({
     getParentRoute: () => root,
     path: "/hidden",
@@ -106,7 +131,7 @@ const visit = async (
     head: (ctx) => seo.seoHead(ctx, { title: "Private", description: "", robots: "noindex" }),
   });
   const router = createRouter({
-    routeTree: root.addChildren([home, pricing, guide, hidden, member]),
+    routeTree: root.addChildren([home, pricing, guide, offer, hidden, member]),
     history: createMemoryHistory({ initialEntries: [url] }),
   });
   const [, language] = /^\/(de|es)(?=\/|\?|$)/.exec(url) ?? [];
@@ -240,4 +265,27 @@ it("leaves a page in one language as it was", async () => {
   const head = await visit("/pricing", { translated: [] });
   vi.stubEnv("PAGEGRAPH_LANGUAGE", "");
   expect(head.html).toBe((await visit("/pricing", { translated: [] })).html);
+});
+
+it("words a head function in the page's language, with its values and structured data", async () => {
+  const translated = ["/offer"];
+  const english = await visit("/offer", { translated });
+  expect(english.html).toContain('name="description" content="From $1,200"');
+  expect(english.jsonLd).toContainEqual(expect.objectContaining({ description: "A guide" }));
+  const german = await visit("/de/offer", { translated });
+  expect(german.html).toContain("<title>Preise</title>");
+  expect(german.html).toContain('name="description" content="Ab 1.200 $"');
+  expect(german.jsonLd).toContainEqual(
+    expect.objectContaining({ name: "Example", description: "Ein Leitfaden" }),
+  );
+});
+
+it("translates declared keywords", async () => {
+  expect((await visit("/pricing")).html).toContain('name="keywords" content="icons, Pricing"');
+  expect((await visit("/de/pricing")).html).toContain('name="keywords" content="Symbole, Preise"');
+});
+
+it("names the language of a match, and the default without one", () => {
+  expect(pageLanguage({})).toBe("en");
+  expect(pageLanguage({ context: { pagegraph: { language: "de" } } })).toBe("de");
 });

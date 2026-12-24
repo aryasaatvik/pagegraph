@@ -6,7 +6,8 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { buildSeoGraph } from "../../src/core/graph";
 import { encodeLocale } from "../../src/languages/locale-file";
-import { messageId } from "../../src/languages/message";
+import { messageId, templateTree } from "../../src/languages/message";
+import type { Translate } from "../../src/languages/format";
 import { resolveLanguages } from "../../src/tanstack-start/languages/config";
 import { graphLanguages } from "../../src/tanstack-start/languages/translations";
 
@@ -26,6 +27,10 @@ beforeAll(async () => {
         entry("Home", "Inicio"),
         entry("Start here.", "Empieza aquí."),
         entry("Guide", "Guía"),
+        [
+          messageId(templateTree("From ${price}")),
+          { source: "From ${price}", translation: "Desde {price} $", reviewed: "", pages: [] },
+        ],
       ]),
     }),
   );
@@ -44,6 +49,13 @@ it("lists translated pages with the titles their heads render", async () => {
         head: { title: "Home", description: "Start here." },
       }),
       route("new", { head: { title: "New", description: "Not translated." } }),
+      route("offer", {
+        titleTemplate: "%s | Guide",
+        head: (t: Translate) => ({
+          title: t("Home"),
+          description: t("From ${price}", { price: 9 }),
+        }),
+      }),
       route("guides", { titleTemplate: "%s | Guide" }),
     ]) as never,
     collections: [
@@ -56,7 +68,7 @@ it("lists translated pages with the titles their heads render", async () => {
   });
   const languages = resolveLanguages({
     default: "en",
-    es: { status: "live", pages: ["/home", "/new", "/guides/*"] },
+    es: { status: "live", pages: ["/home", "/new", "/offer", "/guides/*"] },
   });
   if (languages === undefined) throw new Error("Expected languages");
   const { translations } = await graphLanguages(graph, languages, root);
@@ -64,5 +76,18 @@ it("lists translated pages with the titles their heads render", async () => {
     ["/es/guides/a", "Guía | Guide", "Empieza aquí."],
     ["/es/home", "Home | Inicio | Inicio", "Empieza aquí."],
     ["/es/new", "New", "Not translated."],
+    ["/es/offer", "Inicio | Guide", "Desde 9 $"],
   ]);
+  // llms.txt lists the page's own title, without the site's suffix.
+  expect(translations.map(({ pageTitle }) => pageTitle)).toEqual([
+    "Guía",
+    "Inicio",
+    undefined,
+    "Inicio",
+  ]);
+  expect(graph.nodes.get("/offer")?.head).toMatchObject({
+    title: "Home | Guide",
+    pageTitle: "Home",
+    description: "From $9",
+  });
 });

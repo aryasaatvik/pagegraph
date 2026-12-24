@@ -40,6 +40,12 @@ const models = {
   ],
 };
 
+/** Listed only with every output modality, as OpenRouter does for a decision model. */
+const meaningModel = {
+  id: "typesafe/jev-1.16",
+  pricing: { prompt: "0.000000021", completion: "0" },
+};
+
 const complete = (content: string) => ({
   id: `call-${calls}`,
   object: "chat.completion",
@@ -95,7 +101,10 @@ const answer = (source: string): string => {
 const fake = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
   const request = new Request(input, init);
   if (script.offline === true) throw new TypeError("offline");
-  if (request.url === "https://openrouter.ai/api/v1/models") return Response.json(models);
+  if (request.url === "https://openrouter.ai/api/v1/models?output_modalities=text")
+    return Response.json(models);
+  if (request.url === "https://openrouter.ai/api/v1/models?output_modalities=all")
+    return Response.json({ data: [...models.data, meaningModel] });
   if (request.url === "https://openrouter.ai/api/v1/systemone") {
     const body = await request.text();
     appendFileSync(join(directory, "decisions.jsonl"), `${body}\n`);

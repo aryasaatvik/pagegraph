@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   decodeLocale,
+  emptyLocale,
   encodeLocale,
   localeGaps,
   pageMessages,
@@ -9,7 +10,7 @@ import {
   updateLocale,
   type LocaleFile,
 } from "../../src/languages/locale-file";
-import { messageId } from "../../src/languages/message";
+import { messageId, templateTree } from "../../src/languages/message";
 
 const message = (source: string) => ({ id: messageId([source]), source });
 const key = (source: string) => messageId([source]).slice(0, 16);
@@ -160,4 +161,49 @@ describe("review", () => {
     expect(gaps({ Buy: "" }, {}, { Buy: "" })[0]?.[0]).toBe("missing");
     expect(gaps({ Buy: "{x}" }, {}, { Buy: "{x}" })[0]?.[0]).toBe("invalid");
   });
+});
+
+describe("messages that need no translator", () => {
+  const recorded = (source: string, glossary = {}, before = emptyLocale) => {
+    const id = messageId(templateTree(source));
+    const page = { path: "/a", problems: [], messages: [{ id, source }] };
+    return updateLocale(before, [page], glossary).messages[id];
+  };
+
+  it.each(["512×512", "1024x1024", "{amount} / {count}", "•"])("approves %s as it is", (source) => {
+    expect(recorded(source)).toMatchObject({ translation: source, reviewed: source });
+  });
+
+  it.each(["$2", "50%", "1,234.5", "12/24", "16 px", "Pro", "{n, plural, one {#} other {#}}"])(
+    "leaves %s to a translator",
+    (source) => expect(recorded(source)).toMatchObject({ translation: "", reviewed: "" }),
+  );
+
+  it("approves a glossary term, and only the whole term", () => {
+    const glossary = { Starter: "Starter", Export: "Exportar" };
+    expect(recorded("Export", glossary)).toMatchObject({
+      translation: "Exportar",
+      reviewed: "Exportar",
+    });
+    expect(recorded("Export icons", glossary)?.translation).toBe("");
+  });
+
+  it("keeps a translation someone chose", () => {
+    const id = messageId(["Export"]);
+    const written = { source: "Export", translation: "Descargar", reviewed: "", pages: ["/a"] };
+    const before = { version: 1, messages: { [id]: written } } as const;
+    expect(recorded("Export", { Export: "Exportar" }, before)).toEqual(written);
+  });
+});
+
+it("writes a page list on one line only when it fits", () => {
+  const list = (pages: Array<string>) =>
+    encodeLocale({
+      version: 1,
+      messages: { a: { source: "A", translation: "", reviewed: "", pages } },
+    });
+  expect(list(["/a", "/b"])).toContain('      "pages": ["/a", "/b"]\n');
+  const long = Array.from({ length: 12 }, (_, index) => `/a-longer-path/${index}`);
+  expect(list(long)).toContain('      "pages": [\n        "/a-longer-path/0",\n');
+  expect(decodeLocale(list(long)).messages["a"]?.pages).toEqual(long);
 });

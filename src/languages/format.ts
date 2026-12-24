@@ -5,6 +5,12 @@ export type PluralBranches = Partial<Record<Intl.LDMLPluralRule, string>> & {
 };
 export type MessageValues = Readonly<Record<string, string | number>>;
 
+/**
+ * A string in the page's language: `t("Welcome, {name}!", { name })`. Numbers are formatted.
+ * A plural is `t("{count, plural, one {# icon} other {# icons}}", { count })`.
+ */
+export type Translate = (template: string, values?: MessageValues) => string;
+
 /** `{name}`, `{name, plural, one {…} other {…}}`, or an escaped character. */
 const PLACEHOLDER = /\\(.)|\{(\w+)(?:, plural,((?:\s*[a-z]+ \{[^{}]*\})+)\s*)?\}/g;
 

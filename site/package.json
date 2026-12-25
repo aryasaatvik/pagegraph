@@ -8,7 +8,7 @@
     "sync:media": "node scripts/sync-media.ts",
     "dev": "node scripts/sync-media.ts && cf dev",
     "build": "node scripts/sync-media.ts && cf build",
-    "check": "node scripts/sync-media.ts && NODE_ENV=development pagegraph check",
+    "check": "node scripts/sync-media.ts && pagegraph check",
     "typecheck": "fumadocs-mdx && tsc --noEmit",
     "deploy": "node scripts/sync-media.ts && cf deploy",
     "deploy:dry-run": "node scripts/sync-media.ts && cf deploy --dry-run"
@@ -21,7 +21,7 @@
     "fumadocs-core": "16.18.4",
     "fumadocs-mdx": "15.5.3",
     "marked": "16",
-    "pagegraph": "0.23.0",
+    "pagegraph": "0.23.1",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "zod": "4.6.7"

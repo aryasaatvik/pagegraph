@@ -25,6 +25,24 @@ import type { PagegraphPluginApi } from "./plugin";
 
 const GRAPH_ENVIRONMENT = "pagegraph";
 
+const DEV_JSX = "virtual:pagegraph/jsx-dev-runtime";
+
+/**
+ * Plugins resolve under `serve`, so one that compiles JSX itself (Fumadocs MDX) emits `jsxDEV`.
+ * React's production files leave `jsxDEV` undefined, and a heading that holds code calls it as the
+ * module loads.
+ */
+const devJsxInProduction: Plugin = {
+  name: "pagegraph:dev-jsx-in-production",
+  resolveId: (id) => (id === DEV_JSX ? `\0${DEV_JSX}` : null),
+  load: (id) =>
+    id === `\0${DEV_JSX}`
+      ? `import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+export { Fragment };
+export const jsxDEV = (type, props, key, isStatic) => (isStatic ? jsxs : jsx)(type, props, key);`
+      : null,
+};
+
 export interface EvaluateAppGraphOptions {
   /** Directory used to find the Vite config and as its default root. */
   readonly root: string;
@@ -80,6 +98,13 @@ const resolveApp = async (
       // `buildStart` for the client alone. Vite's own CSS plugin sets up its state there, and
       // content plugins generate their sources.
       server: { perEnvironmentStartEndDuringDev: true },
+      ...(process.env["NODE_ENV"] === "production"
+        ? {
+            plugins: [devJsxInProduction],
+            // An alias, because Vite loads `react` outside its plugins otherwise.
+            resolve: { alias: [{ find: /^react\/jsx-dev-runtime$/, replacement: DEV_JSX }] },
+          }
+        : {}),
     } satisfies InlineConfig),
     "serve",
   );

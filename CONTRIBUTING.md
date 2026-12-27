@@ -1,6 +1,6 @@
 # Contributing
 
-Use Bun 1.4.4 (pinned in `package.json`) and Node.js 24 for the packed-consumer checks.
+Use Bun 1.5.0 (pinned in `package.json`) and Node.js 24 for the packed-consumer checks.
 The packed CLI must pass the same checks on both runtimes. CI also runs them on
 Node 22.19, the oldest supported release.
 

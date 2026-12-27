@@ -146,7 +146,7 @@
     "@pi-ext/executor": "1.0.4",
     "@tanstack/react-router": "^1.170.26",
     "@tanstack/react-start": "^1.168.56",
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.5.0",
     "@types/node": "^24.0.0",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
@@ -204,5 +204,5 @@
   "engines": {
     "node": "^22.19.0 || >=24"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.5.0"
 }

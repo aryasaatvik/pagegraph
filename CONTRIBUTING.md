@@ -6,7 +6,7 @@ Node 22.19, the oldest supported release.
 
 ```sh
 bun install --frozen-lockfile
-bun run check
+bun run verify
 bun run build
 bun run test:artifact
 ```
@@ -15,12 +15,15 @@ The install-time `prepare` hook builds the package so local consumers can resolv
 
 | Command           | Contract                                                                                                                                                                                                                                                                                    |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`           | Check formatting, lint, source/tests/automation types, and normal offline tests.                                                                                                                                                                                                            |
+| `verify`          | Check formatting, lint, source/tests/automation types, and normal offline tests.                                                                                                                                                                                                            |
 | `build`           | Build the supported library entries, declarations, and standalone CLI.                                                                                                                                                                                                                      |
 | `test:artifact`   | Pack the library, including the prepack build. Check exports, types, CLI behavior, and runtime import boundaries in an isolated consumer. Test the README quick start in a fresh Start app, `examples/languages` in Chrome, and a CLI-only install. Requires registry downloads and Chrome. |
-| `release:check`   | Run `check` and `test:artifact` serially; all publication gates.                                                                                                                                                                                                                            |
+| `release:check`   | Run `verify` and `test:artifact` in sequence before publication.                                                                                                                                                                                                                            |
 | `release:version` | Prepare Tegami version metadata. Review manifest, changelog, and publish-lock changes.                                                                                                                                                                                                      |
 | `release:publish` | Run the gated Tegami CI version-PR/publication route used by the Publish workflow.                                                                                                                                                                                                          |
+
+`bun check` checks types in the current project. In `site/`, use `bun run typecheck` to generate
+MDX types first and `bun run seo:check` to sync media and run `pagegraph check`.
 
 `bun run format` writes formatting. Run `format:check`, `lint`, `typecheck`, or `test` individually
 with `bun run`. The scripts use Bun’s built-in formatter, linter, and type checker. Bun reads

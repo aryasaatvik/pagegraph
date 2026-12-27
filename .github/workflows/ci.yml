@@ -89,7 +89,7 @@ jobs:
         run: bun run typecheck
 
       - name: Check the site's SEO graph
-        run: bun run check
+        run: bun run seo:check
 
       - name: Build and dry-run the deploy
         run: bun run deploy:dry-run

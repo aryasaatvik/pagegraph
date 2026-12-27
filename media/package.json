@@ -13,7 +13,7 @@
     "frames": "bun scripts/frames.ts",
     "copy:audit": "bun scripts/copy.ts",
     "hyperframes": "hyperframes",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "bun check --no-script --threads=2 -p tsconfig.json",
     "test": "bun test tests"
   },
   "devDependencies": {

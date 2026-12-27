@@ -9,7 +9,7 @@
     "dev": "node scripts/sync-media.ts && cf dev",
     "build": "node scripts/sync-media.ts && cf build",
     "check": "node scripts/sync-media.ts && pagegraph check",
-    "typecheck": "fumadocs-mdx && bun check --no-script --threads=2 -p tsconfig.json",
+    "typecheck": "fumadocs-mdx && bun --check",
     "deploy": "node scripts/sync-media.ts && cf deploy",
     "deploy:dry-run": "node scripts/sync-media.ts && cf deploy --dry-run"
   },

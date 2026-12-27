@@ -1,6 +1,6 @@
 # Contributing
 
-Use Bun 1.4.4 (pinned in `package.json`) and Node.js 24 for the packed-consumer checks.
+Use Bun 1.5.0 (pinned in `package.json`) and Node.js 24 for the packed-consumer checks.
 The packed CLI must pass the same checks on both runtimes. CI also runs them on
 Node 22.19, the oldest supported release.
 
@@ -22,7 +22,10 @@ The install-time `prepare` hook builds the package so local consumers can resolv
 | `release:version` | Prepare Tegami version metadata. Review manifest, changelog, and publish-lock changes.                                                                                                                                                                                                      |
 | `release:publish` | Run the gated Tegami CI version-PR/publication route used by the Publish workflow.                                                                                                                                                                                                          |
 
-`format` writes formatting; `format:check`, `lint`, `typecheck`, and `test` can also run separately.
+`bun run format` writes formatting. Run `format:check`, `lint`, `typecheck`, or `test` individually
+with `bun run`. The scripts use Bun’s built-in formatter, linter, and type checker. Bun reads
+`.oxfmtrc.json` and `.oxlintrc.json`. The plugin tests use Oxlint’s rule tester, and the
+packed-consumer check runs TypeScript’s `tsc`.
 
 Each README quick start code block that starts with `// <path>` must contain a complete file.
 The quick start check writes these blocks to `tests/fixtures/quick-start-app`.

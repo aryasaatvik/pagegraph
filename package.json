@@ -118,13 +118,13 @@
     "prepare": "bun run build",
     "prepack": "bun run build",
     "test": "bun test scripts && bun --bun vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check --no-script --threads=2 -p tsconfig.json",
     "tegami": "bun tegami.config.mts",
     "release:check": "bun run check && bun run test:artifact",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run test",
-    "format": "oxfmt --write .",
-    "format:check": "oxfmt --check .",
-    "lint": "oxlint --deny-warnings .",
+    "format": "bun fmt --no-script .",
+    "format:check": "bun fmt --no-script --check .",
+    "lint": "bun lint --no-script --max-warnings=0 .",
     "test:artifact": "bun run scripts/validate-release.ts",
     "release:version": "bun run tegami version",
     "release:publish": "bun run tegami ci"
@@ -146,7 +146,7 @@
     "@pi-ext/executor": "1.0.4",
     "@tanstack/react-router": "^1.170.26",
     "@tanstack/react-start": "^1.168.56",
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.5.0",
     "@types/node": "^24.0.0",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
@@ -154,7 +154,6 @@
     "effect": "4.1.2",
     "lighthouse": "13.4.1",
     "magic-string": "^1.4.5",
-    "oxfmt": "0.72.0",
     "oxlint": "^1.83.0",
     "puppeteer-core": "^25.9.0",
     "react": "19.2.9",
@@ -204,5 +203,5 @@
   "engines": {
     "node": "^22.19.0 || >=24"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.5.0"
 }

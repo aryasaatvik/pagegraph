@@ -35,9 +35,9 @@ const graph = pagegraph({
   },
 });
 
-// `pagegraph` CLI commands run on Bun and evaluate this config only to build the graph. The cf
-// beta cannot load `cloudflare.config.ts` under Bun, and the graph never needs the Worker, so the
-// Cloudflare plugin joins only Node runs (`cf dev`, `cf build`, `cf deploy`).
+// PageGraph scans routes in memory. Loading Start here would also rewrite route IDs
+// and the tracked tree. The graph needs no Worker, and cf cannot load under Bun.
+const graphOnly = process.env.PAGEGRAPH_SITE_CHECK === "1";
 const onBun = process.versions.bun !== undefined;
 
 export default defineConfig({
@@ -50,7 +50,8 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   plugins: [
     mdx(mdxConfig),
-    !onBun &&
+    !graphOnly &&
+      !onBun &&
       cloudflare({
         viteEnvironment: { name: "ssr" },
         prerenderWorker: {
@@ -66,25 +67,26 @@ export default defineConfig({
           }),
         },
       }),
-    tanstackStart({
-      server: { entry: "./server.ts" },
-      prerender: {
-        enabled: true,
-        autoStaticPathsDiscovery: false,
-        crawlLinks: false,
-        failOnError: true,
-      },
-      pages: [
-        ...graph.prerenderPages,
-        { path: "/" },
-        { path: "/changelog" },
-        { path: "/robots.txt" },
-        { path: "/sitemap.xml" },
-        { path: "/llms.txt" },
-        { path: "/llms-full.txt" },
-        ...docsUrls.flatMap((url) => [{ path: url }, { path: `${url}.md` }]),
-      ],
-    }),
+    !graphOnly &&
+      tanstackStart({
+        server: { entry: "./server.ts" },
+        prerender: {
+          enabled: true,
+          autoStaticPathsDiscovery: false,
+          crawlLinks: false,
+          failOnError: true,
+        },
+        pages: [
+          ...graph.prerenderPages,
+          { path: "/" },
+          { path: "/changelog" },
+          { path: "/robots.txt" },
+          { path: "/sitemap.xml" },
+          { path: "/llms.txt" },
+          { path: "/llms-full.txt" },
+          ...docsUrls.flatMap((url) => [{ path: url }, { path: `${url}.md` }]),
+        ],
+      }),
     graph,
     react(),
   ],

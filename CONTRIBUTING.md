@@ -24,6 +24,8 @@ The install-time `prepare` hook builds the package so local consumers can resolv
 
 `bun check` checks types in the current project. In `site/`, use `bun run typecheck` to generate
 MDX types first and `bun run seo:check` to sync media and run `pagegraph check`.
+The check writes only ignored media and generated files. Run `bun run build` in
+`site/` to refresh the tracked `src/routeTree.gen.ts` after changing routes.
 
 `bun run format` writes formatting. Run `format:check`, `lint`, `typecheck`, or `test` individually
 with `bun run`. The scripts use Bun’s built-in formatter, linter, and type checker. Bun reads
